@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07231F">
+<title>مين أذكى؟ كأس العرب</title>
+<meta name="description" content="5 أسئلة في 30 ثانية ضد لاعب تاني. نتيجتك بتتحسب لبلدك.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="flags/eg.svg">
+</head>
+<body>
+<svg style="display:none" aria-hidden="true">
+  <symbol id="i-trophy" viewBox="0 0 24 24"><path fill="currentColor" d="M7 3h10v4a5 5 0 0 1-10 0V3zm-2 1h2v3a4 4 0 0 1-2-3.4V4zm12 0h2v.6A4 4 0 0 1 17 7V4zm-7 8h4v3h3v2H7v-2h3v-3z"/></symbol>
+  <symbol id="i-fire" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c1.2 4 4 5.2 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"/></symbol>
+  <symbol id="i-medal" viewBox="0 0 24 24"><path fill="currentColor" d="M8 2h2l2 4-2 1-2-5zm6 0h-2l-2 4 2 1 2-5zm-2 6a5 5 0 1 1 0 10 5 5 0 0 1 0-10z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l4 4h-3v6h-2V7H8l4-4zM5 12h2v7h10v-7h2v9H5v-9z"/></symbol>
+</svg>
+<div id="app" class="app">
+
+  <!-- ============ onboarding ============ -->
+  <section id="v-onboard" class="view">
+    <div class="brand">
+      <div class="trophy"><svg width="46" height="46" style="color:var(--gold)"><use href="#i-trophy"/></svg></div>
+      <h1>مين أذكى؟</h1>
+      <div class="sub">كأس العرب</div>
+    </div>
+    <div class="card pad">
+      <label class="lbl" for="nm">اسمك إيه؟</label>
+      <input id="nm" class="inp" type="text" maxlength="16" placeholder="اكتب اسمك" autocomplete="off" enterkeyhint="done">
+      <label class="lbl">بلدك؟ <span class="hint">نتيجتك بتتحسب لبلدك</span></label>
+      <div id="ctry-grid" class="ctry-grid"></div>
+      <button id="btn-start" class="btn gold big" disabled style="margin-top:14px">يلا نلعب</button>
+      <p class="fine">5 أسئلة · 8 ثواني للسؤال · من غير تسجيل</p>
+    </div>
+  </section>
+
+  <!-- ============ home ============ -->
+  <section id="v-home" class="view">
+    <header class="top">
+      <div class="me"><span id="me-flag"></span><span id="me-name">لاعب</span></div>
+      <button id="btn-leader" class="ghost tiny"><svg width="14" height="14" style="color:var(--gold);vertical-align:-2px"><use href="#i-medal"/></svg> الترتيب</button>
+    </header>
+    <div class="hero card pad">
+      <div class="hero-top">
+        <span class="pill">جولة سريعة</span>
+        <span class="pill dark" id="home-streak"><svg width="13" height="13" style="color:#FF8A4C;vertical-align:-2px"><use href="#i-fire"/></svg> 0</span>
+      </div>
+      <h2 class="hero-h">جاهز تتحدى حد؟</h2>
+      <p class="hero-p">5 أسئلة، 8 ثواني للسؤال. نتيجتك بتتقارن بلاعب حقيقي لعب قبلك، وبتتحسب لمجموع بلدك.</p>
+      <button id="btn-play" class="btn gold big">العب دلوقتي</button>
+      <div class="best" id="home-best"></div>
+    </div>
+    <div class="steps">
+      <div class="step"><div class="i">1</div><div class="t">5 أسئلة<br>سريعة</div></div>
+      <div class="step"><div class="i">2</div><div class="t">نتيجتك<br>ضد خصم</div></div>
+      <div class="step"><div class="i">3</div><div class="t">نقط<br>لبلدك</div></div>
+    </div>
+    <div class="card pad rank-card" id="home-rank"></div>
+    <button id="btn-invite" class="btn ghost invite">ابعتها لأصحابك</button>
+    <footer class="foot">كأس العرب · لعبة مجانية من غير تسجيل</footer>
+  </section>
+
+  <!-- ============ play ============ -->
+  <section id="v-play" class="view play">
+    <header class="play-top">
+      <button id="btn-quit" class="ghost tiny">✕</button>
+      <div class="dots" id="dots"></div>
+      <div class="timer"><span id="timer-n">8</span></div>
+    </header>
+    <div class="tbar"><i id="tbar-fill"></i></div>
+    <div class="qwrap">
+      <div class="qmeta" id="qmeta">عام</div>
+      <h2 class="q" id="qtext">…</h2>
+      <div class="opts" id="opts"></div>
+    </div>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <!-- ============ vs / result ============ -->
+  <section id="v-result" class="view result">
+    <div class="res-top">
+      <div id="res-badge" class="res-badge">كسبت</div>
+      <div class="res-sub" id="res-sub"></div>
+    </div>
+    <div class="card pad vs-card">
+      <div class="vs-row">
+        <div class="vs-side me" id="vs-me"></div>
+        <div class="vs-mid">ضد</div>
+        <div class="vs-side them" id="vs-them"></div>
+      </div>
+      <div class="res-line" id="res-line"></div>
+    </div>
+    <div class="card pad res-stats" id="res-stats"></div>
+    <div class="cardprev" id="cardprev" style="display:none"></div>
+    <div class="res-actions">
+      <button id="btn-share" class="btn gold big"><svg width="17" height="17" style="vertical-align:-3px;margin-left:6px"><use href="#i-share"/></svg> شارك النتيجة</button>
+      <button id="btn-again" class="btn ghost big">العب تاني</button>
+      <button id="btn-leader2" class="btn ghost big">شوف ترتيب البلدان</button>
+    </div>
+  </section>
+
+  <!-- ============ leaderboard ============ -->
+  <section id="v-leader" class="view leader">
+    <header class="top">
+      <button id="btn-back" class="ghost tiny">→</button>
+      <div class="ttl">ترتيب البلدان</div>
+      <span class="spacer"></span>
+    </header>
+    <div class="tabs" id="lb-tabs">
+      <button data-w="day" class="tab on">النهاردة</button>
+      <button data-w="week" class="tab">الأسبوع</button>
+      <button data-w="all" class="tab">الكل</button>
+    </div>
+    <div id="lb-list" class="lb-list"></div>
+    <div class="lb-note" id="lb-note"></div>
+  </section>
+
+  <div class="toast" id="toast"></div>
+</div>
+<script src="questions.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
