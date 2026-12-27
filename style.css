@@ -310,3 +310,4 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .cup-row .av{width:24px;height:24px;flex:0 0 24px;font-size:11px}
 .cup-pin{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}
 .cup-load,.cup-empty{padding:26px 6px;text-align:center;font-size:13px;color:var(--muted);line-height:1.7}
+.cup-note{margin-top:14px;text-align:center;font-size:12px;color:var(--muted);font-weight:700}

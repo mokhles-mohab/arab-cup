@@ -163,9 +163,14 @@
       pod.appendChild(p);
     });
     box.appendChild(pod);
-    var list = el('div', 'cup-list');
-    rows.slice(3, 20).forEach(function (r, i) { list.appendChild(cupRow(r, i + 4, cupIsMe(r))); });
-    box.appendChild(list);
+    var rest = rows.slice(3, 20);
+    if (rest.length) {
+      var list = el('div', 'cup-list');
+      rest.forEach(function (r, i) { list.appendChild(cupRow(r, i + 4, cupIsMe(r))); });
+      box.appendChild(list);
+    } else {
+      box.appendChild(el('div', 'cup-note', 'مفيش حد تاني في الترتيب ' + label + ' لحد دلوقتي.'));
+    }
     var mineInList = rows.slice(0, 20).some(cupIsMe);
     if (!mineInList) {
       var pin = el('div', 'cup-pin');
