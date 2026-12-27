@@ -86,34 +86,8 @@
   /* ---------- home ---------- */
   function goHome() {
     show('v-home');
-    $('me-flag').innerHTML = flagImg(S.me.cc);
-    $('me-name').textContent = S.me.n;
-    $('home-streak').innerHTML = '<svg width="13" height="13" style="color:#FF8A4C;vertical-align:-2px"><use href="#i-fire"/></svg> ' + ar(S.streak);
-    $('home-best').textContent = S.best ? 'أحسن نتيجة ليك: ' + ar(S.best) + ' نقطة · ' + ar(S.played) + ' جولة' : '';
-    startClock(); buildTicker(); startQpeek(); paintVoice();
-    renderHomeRank();
-    if (!S.lbCache.all || (Date.now() - (S.lbAt || 0)) > 45000) loadBoard();
+    paintVoice();
     setTimeout(function () { if (view === 'v-home') showIntro(false); }, 320);
-  }
-  function renderHomeRank() {
-    var box = $('home-rank'); box.innerHTML = '';
-    var data = S.lbCache.all;
-    var tot = (data && data.total) ? (' · ' + ar(data.total.runs) + ' جولة · ' + ar(data.total.pts) + ' نقطة') : '';
-    var h = el('h3'); h.innerHTML = '<span>ترتيب البلدان</span>';
-    var more = el('b', '', 'الكل ←'); more.onclick = function () { goLeader('all'); };
-    h.appendChild(more); box.appendChild(h);
-    if (!data || !data.rows || !data.rows.length) {
-      box.appendChild(el('div', 'empty', 'لسه مفيش نتايج. العب إنت وابدأ ترتيب بلدك.'));
-      return;
-    }
-    if (tot) box.appendChild(el('div', 'rk-tot', tot.replace(/^ · /, '')));
-    data.rows.slice(0, 4).forEach(function (r, i) {
-      var d = el('div', 'rk' + (S.me && r.cc === S.me.cc ? ' mine' : ''));
-      d.innerHTML = '<span class="n">' + ar(i + 1) + '</span>' + flagImg(r.cc) +
-        '<span class="c">' + nameOf(r.cc) + '</span><span class="v">' + ar(r.pts) + '</span>';
-      box.appendChild(d);
-      countUp(d.querySelector('.v'), r.pts, 650);
-    });
   }
 
   /* ---------- leaderboard ---------- */
@@ -127,7 +101,6 @@
       if (!d || !d.rows) return;
       S.lbCache[lbW] = d; store('lbCache', S.lbCache);
       if (view === 'v-leader') renderLeader();
-      if (view === 'v-home') renderHomeRank();
     }).catch(function (e) { console.log('board fail', e && e.message); });
   }
   function renderLeader() {
@@ -165,71 +138,139 @@
 
   /* ---------- الصوت (speechSynthesis) ---------- */
   var SP = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
+  var VOICE_LANG = 'ar-EG';
   var V = { on: !!store('voice'), voice: null, ok: false, checked: false };
   var speechGuard = null;
+
+  function allVoices() { try { return SP ? (SP.getVoices() || []) : []; } catch (e) { return []; } }
+
   function pickVoice() {
-    if (!SP) return null;
-    var vs = [];
-    try { vs = SP.getVoices() || []; } catch (e) { vs = []; }
+    var vs = allVoices();
+    if (!vs.length) return null;
     var ar = vs.filter(function (v) { return v && /^ar/i.test(v.lang || ''); });
     if (!ar.length) return null;
-    var eg = ar.filter(function (v) { return /^ar[-_]?eg/i.test(v.lang || ''); });
-    return eg[0] || ar[0];
+    var eg = ar.filter(function (v) { return /^ar[-_]?eg/i.test(String(v.lang || '').replace('_', '-')); });
+    var pool = eg.length ? eg : ar;
+    var local = pool.filter(function (v) { return v.localService; });
+    return local[0] || pool[0];
   }
+
   function voiceCheck() {
     V.voice = pickVoice();
     V.ok = !!V.voice;
     V.checked = true;
     paintVoice();
   }
+
+  /* الأصوات على أندرويد بتوصل بعد voiceschanged — بنستناها بمهلة */
+  function whenVoices(cb, maxMs) {
+    if (allVoices().length) { cb(); return; }
+    var done = false, t = null;
+    function fire() { if (done) return; done = true; clearTimeout(t); try { SP.removeEventListener('voiceschanged', fire); } catch (e) { } cb(); }
+    try { if (SP) SP.addEventListener('voiceschanged', fire); } catch (e) { }
+    t = setTimeout(fire, maxMs || 1500);
+  }
+
   if (SP) {
     voiceCheck();
     try { SP.addEventListener('voiceschanged', voiceCheck); } catch (e) { }
-    setTimeout(voiceCheck, 700);
-    setTimeout(voiceCheck, 2000);
+    setTimeout(voiceCheck, 600);
+    setTimeout(voiceCheck, 1800);
   }
+
   function stopSpeech() {
     clearTimeout(speechGuard); speechGuard = null;
     try { if (SP) SP.cancel(); } catch (e) { }
   }
+
+  /* بندي الصوت جوه اللمسة نفسها */
+  function unlockSpeech() {
+    if (!SP) return;
+    try {
+      var u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0; u.lang = VOICE_LANG; u.rate = 1;
+      if (V.voice) u.voice = V.voice;
+      try { SP.resume(); } catch (e) { }
+      SP.speak(u);
+    } catch (e) { }
+  }
+
+  /* كل سطر لوحده: أندرويد بيقص الجملة الطويلة، وبنحط مؤقت لكل سطر لو onend مجاش */
   function speakSeq(lines, done) {
-    if (!SP || !V.ok || !lines || !lines.length) { if (done) done(); return; }
-    try { SP.cancel(); } catch (e) { }
-    var i = 0, finished = false;
-    function end() { if (finished) return; finished = true; if (done) done(); }
+    if (!SP || !lines || !lines.length) { if (done) done(); return; }
+    if (!V.ok) { V.voice = pickVoice(); V.ok = !!V.voice; if (V.ok) paintVoice(); }
+    if (!V.ok) { if (done) done(); return; }
+    stopSpeech();
+    var i = 0, finished = false, wd = null;
+    function end() { if (finished) return; finished = true; clearTimeout(wd); if (done) done(); }
     function next() {
+      if (finished) return;
       if (i >= lines.length) { end(); return; }
-      var u;
-      try { u = new SpeechSynthesisUtterance(lines[i++]); } catch (e) { end(); return; }
-      u.lang = V.voice.lang; u.voice = V.voice; u.rate = 1; u.pitch = 1; u.volume = 1;
-      u.onend = next;
-      u.onerror = next;
-      try { SP.speak(u); } catch (e) { end(); }
+      var text = lines[i++], u;
+      try { u = new SpeechSynthesisUtterance(text); } catch (e) { end(); return; }
+      u.lang = VOICE_LANG;
+      if (V.voice && /^ar/i.test(V.voice.lang || '')) u.voice = V.voice;
+      u.rate = 1; u.pitch = 1; u.volume = 1;
+      var moved = false;
+      function go() { if (moved) return; moved = true; clearTimeout(wd); next(); }
+      u.onend = go; u.onerror = go;
+      wd = setTimeout(go, 1200 + text.length * 130);
+      try { try { SP.resume(); } catch (e) { } SP.speak(u); } catch (e) { go(); }
     }
     next();
   }
+
   function paintVoice() {
-    var c = $('btn-voice'), l = $('voice-lbl'), b2 = $('btn-voice2');
-    if (!c) return;
-    c.classList.toggle('na', !V.ok);
-    c.classList.toggle('on', V.ok && V.on);
-    l.textContent = !V.ok ? 'الصوت مش متاح' : (V.on ? 'الصوت شغال' : 'الصوت مقفول');
+    var sw = $('btn-voice'), st = $('voice-status'), b2 = $('btn-voice2');
+    if (sw) {
+      sw.classList.toggle('on', !!(V.ok && V.on));
+      sw.classList.toggle('na', !V.ok);
+      sw.setAttribute('aria-pressed', (V.ok && V.on) ? 'true' : 'false');
+    }
+    if (st) st.textContent = !V.checked ? 'بندور على صوت عربي…'
+      : !V.ok ? 'مفيش صوت عربي على الجهاز ده'
+        : V.on ? 'شغال · بيقرا السؤال والاختيارات' : 'مقفول';
     if (b2) {
       b2.classList.toggle('off', !(V.ok && V.on));
       var u = b2.querySelector('use');
       if (u) u.setAttribute('href', (V.ok && V.on) ? '#i-speaker' : '#i-mute');
     }
   }
+
   function toggleVoice() {
     if (!V.ok) {
-      toast('جهازك مفيش فيه صوت عربي، اللعبة شغالة عادي من غير صوت');
+      whenVoices(function () {
+        voiceCheck();
+        if (!V.ok) toast('مفيش صوت عربي على الجهاز ده — اللعبة شغالة عادي');
+      }, 1200);
       return;
     }
     V.on = !V.on;
     store('voice', V.on ? 1 : 0);
     paintVoice();
-    if (V.on) { speakSeq(['الصوت شغال']); toast('الصوت شغال'); }
-    else { stopSpeech(); toast('الصوت اتقفل'); }
+    if (V.on) { unlockSpeech(); speakSeq(['الصوت شغال']); } else { stopSpeech(); toast('الصوت اتقفل'); }
+  }
+
+  /* جرّب الصوت — يتأكد في لمسة واحدة بدل ما يلعب جولة كاملة */
+  function tryVoice() {
+    if (!SP) { toast('المتصفح ده مش بيدعم الصوت'); return; }
+    unlockSpeech();
+    whenVoices(function () {
+      voiceCheck();
+      if (!V.ok) { toast('مفيش صوت عربي على الجهاز ده'); return; }
+      V.on = true; store('voice', 1); paintVoice();
+      speakSeq(['أهلاً بيك في مين أذكى؟ كأس العرب. الصوت شغال كده.'], null);
+    }, 1400);
+  }
+
+  /* ---------- settings ---------- */
+  function openSheet() {
+    var sh = $('sheet'); if (!sh) return;
+    sh.classList.add('on'); sh.setAttribute('aria-hidden', 'false'); paintVoice();
+  }
+  function closeSheet() {
+    var sh = $('sheet'); if (!sh) return;
+    sh.classList.remove('on'); sh.setAttribute('aria-hidden', 'true'); stopSpeech();
   }
 
   /* ---------- question picking ---------- */
@@ -288,6 +329,7 @@
       b.onclick = function () { answer(pos); };
       box.appendChild(b);
     });
+    if (V.on && !V.ok) voiceCheck();
     var speak = V.on && V.ok;
     R.voice = speak;
     var started = false;
@@ -329,6 +371,7 @@
     if (R.locked) return;
     R.locked = true;
     stopSpeech();
+    if (V.on) unlockSpeech();
     clearInterval(tick);
     var q = R.qs[R.i], ok = pos === R.correctPos;
     Array.prototype.forEach.call($('opts').children, function (b, i) {
@@ -532,52 +575,6 @@
   }
 
 
-  /* ---------- حيوية الرئيسية ---------- */
-  function pad2(n) { return (n < 10 ? '0' : '') + n; }
-  var clockT = null;
-  function startClock() {
-    function paint() {
-      var c = $('clock'); if (!c) return;
-      var d = new Date();
-      c.querySelector('b').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-    }
-    paint(); clearInterval(clockT); clockT = setInterval(paint, 20000);
-  }
-  function buildTicker() {
-    var box = $('ticker'); if (!box || box.dataset.done) return;
-    var mine = S.me ? S.me.cc : 'eg';
-    var list = COUNTRIES.slice().sort(function (a, b) { return (a.c === mine ? -1 : 0) - (b.c === mine ? -1 : 0); });
-    var html = '';
-    list.forEach(function (x) {
-      html += '<span class="tk">' + flagImg(x.c) + (x.c === mine ? '<b>' + x.n + '</b>' : x.n) + '</span>';
-    });
-    box.innerHTML = html + html;
-    box.dataset.done = '1';
-  }
-  var qpT = null;
-  function startQpeek() {
-    if (qpT) return;
-    function pick() {
-      if (view !== 'v-home') return;
-      var t = $('qpeek-t'), k = $('qpeek-k');
-      if (!t || !k) return;
-      var q = QUESTIONS[rnd(QUESTIONS.length)];
-      t.classList.add('out');
-      setTimeout(function () { k.textContent = q.k; t.textContent = q.q; t.classList.remove('out'); }, 280);
-    }
-    setTimeout(pick, 1400);
-    qpT = setInterval(pick, 3800);
-  }
-  function countUp(node, to, ms) {
-    if (!node) return;
-    var t0 = Date.now();
-    function step() {
-      var p = Math.min(1, (Date.now() - t0) / (ms || 600));
-      node.textContent = ar(Math.round(to * (1 - Math.pow(1 - p, 3))));
-      if (p < 1) requestAnimationFrame(step);
-    }
-    step();
-  }
   function introHTML() {
     return '<div class="stage">' +
       '<div class="iph iph1">' +
@@ -617,25 +614,19 @@
     setTimeout(close, 3500);
   }
 
-  function loadBoard() {
-    S.lbAt = Date.now();
-    api('/cup/board?w=all').then(function (d) {
-      if (!d || !d.rows) return;
-      S.lbCache.all = d; store('lbCache', S.lbCache);
-      if (view === 'v-home') renderHomeRank();
-    }).catch(function () { });
-  }
-
   /* ---------- wiring ---------- */
   function init() {
     initOnboard();
     $('btn-play').onclick = startRound;
-    $('btn-replay').onclick = function () { showIntro(true); };
     $('btn-voice').onclick = toggleVoice;
     $('btn-voice2').onclick = toggleVoice;
     $('btn-again').onclick = startRound;
     $('btn-share').onclick = shareCard;
-    $('btn-leader').onclick = function () { goLeader('all'); };
+    $('btn-set').onclick = openSheet;
+    $('sheet-bd').onclick = closeSheet;
+    $('sheet-close').onclick = closeSheet;
+    $('btn-try').onclick = tryVoice;
+    $('btn-leader').onclick = function () { closeSheet(); goLeader('all'); };
     $('btn-leader2').onclick = function () { goLeader('all'); };
     $('btn-back').onclick = goHome;
     $('btn-quit').onclick = function () {
@@ -643,9 +634,9 @@
       if (confirm('تسيب الجولة؟ النتيجة مش هتتحسب.')) goHome(); else if (R && !R.locked) startTimer(R.win);
     };
     Array.prototype.forEach.call($('lb-tabs').children, function (b) { b.onclick = function () { goLeader(b.dataset.w); }; });
+    if (V.on) whenVoices(voiceCheck, 2000);
     if (S.me) {
       goHome(); track('view');
-      loadBoard();
     } else { show('v-onboard'); track('view'); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();

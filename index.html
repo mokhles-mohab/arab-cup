@@ -20,6 +20,7 @@
   <symbol id="i-speaker" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9h3l5-4v14l-5-4H4V9zm12.5-1.6a5 5 0 0 1 0 9.2v-2.1a3 3 0 0 0 0-5V7.4z"/></symbol>
   <symbol id="i-mute" viewBox="0 0 24 24"><path fill="currentColor" d="M4 9h3l5-4v14l-5-4H4V9zm11 1.6 1.4-1.4 1.6 1.6 1.6-1.6 1.4 1.4-1.6 1.6 1.6 1.6-1.4 1.4-1.6-1.6-1.6 1.6L15.6 15l1.6-1.6L15.6 12z"/></symbol>
   <symbol id="i-tap" viewBox="0 0 24 24"><path fill="currentColor" d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11h.5V4.5a1.5 1.5 0 0 1 3 0V11h.5V6.5a1.5 1.5 0 0 1 3 0V14c0 3.3-2.2 6-5.5 6S8 17.5 8 14.5V11a1 1 0 0 1 1 0z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path fill="currentColor" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm-1.2-7h2.4l.4 2.2c.5.2 1 .4 1.4.7l2-1 1.7 1.7-1 2c.3.4.5.9.7 1.4L20.6 11v2.4l-2.2.4c-.2.5-.4 1-.7 1.4l1 2-1.7 1.7-2-1c-.4.3-.9.5-1.4.7l-.4 2.2h-2.4l-.4-2.2c-.5-.2-1-.4-1.4-.7l-2 1-1.7-1.7 1-2c-.3-.4-.5-.9-.7-1.4L3.4 13.4V11l2.2-.4c.2-.5.4-1 .7-1.4l-1-2 1.7-1.7 2 1c.4-.3.9-.5 1.4-.7L10.8 3z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l4 4h-3v6h-2V7H8l4-4zM5 12h2v7h10v-7h2v9H5v-9z"/></symbol>
 </svg>
 <div id="app" class="app">
@@ -42,27 +43,20 @@
   </section>
 
   <!-- ============ home ============ -->
-  <section id="v-home" class="view">
-    <header class="top">
-      <div class="me"><span id="me-flag"></span><span id="me-name">لاعب</span></div>
-      <span class="clock" id="clock"><i></i><b>--:--</b></span>
-      <button id="btn-leader" class="ghost tiny"><svg width="14" height="14" style="color:var(--gold);vertical-align:-2px"><use href="#i-medal"/></svg> الترتيب</button>
-    </header>
-    <div class="ticker" aria-hidden="true"><div class="ticker-track" id="ticker"></div></div>
-    <div class="hero card pad">
-      <div class="hero-top">
-        <span class="pill">جولة سريعة</span>
-        <span class="pill dark" id="home-streak"><svg width="13" height="13" style="color:#FF8A4C;vertical-align:-2px"><use href="#i-fire"/></svg> 0</span>
-      </div>
-      <h2 class="hero-h">جاهز تتحدى حد؟</h2>
-      <p class="hero-p">5 أسئلة، 8 ثواني للسؤال. نتيجتك بتتقارن بلاعب حقيقي لعب قبلك، وبتتحسب لمجموع بلدك.</p>
-      <button id="btn-voice" class="vchip" type="button"><svg width="15" height="15"><use href="#i-speaker"/></svg><span id="voice-lbl">الصوت</span><i class="vdot"></i></button>
-      <button id="btn-play" class="btn gold big pulse">العب دلوقتي</button>
-      <div class="qpeek" id="qpeek"><span class="k" id="qpeek-k">سؤال</span><span class="t" id="qpeek-t"></span></div>
-      <div class="best" id="home-best"></div>
+  <section id="v-home" class="view home">
+    <div class="hometop">
+      <button id="btn-set" class="round" type="button" aria-label="الإعدادات">
+        <svg width="19" height="19"><use href="#i-gear"/></svg>
+      </button>
     </div>
-    <div class="card pad rank-card" id="home-rank"></div>
-    <button id="btn-replay" class="linkbtn">شوف إزاي بتتلعب (3 ثواني)</button>
+    <div class="homebody">
+      <div class="brand">
+        <div class="trophy"><svg width="54" height="54" style="color:var(--gold)"><use href="#i-trophy"/></svg></div>
+        <h1>مين أذكى؟</h1>
+        <div class="sub">كأس العرب</div>
+      </div>
+      <button id="btn-play" class="btn gold big playbtn">العب دلوقتي</button>
+    </div>
     <footer class="foot">كأس العرب · لعبة مجانية من غير تسجيل</footer>
   </section>
 
@@ -121,6 +115,29 @@
     <div id="lb-list" class="lb-list"></div>
     <div class="lb-note" id="lb-note"></div>
   </section>
+
+
+  <!-- ============ settings ============ -->
+  <div id="sheet" class="sheet-wrap" aria-hidden="true">
+    <div class="sheet-bd" id="sheet-bd"></div>
+    <div class="sheet" role="dialog" aria-label="الإعدادات">
+      <div class="sheet-h">الإعدادات</div>
+      <div class="row">
+        <div class="row-t">الصوت<div class="row-s" id="voice-status">بندور على صوت عربي…</div></div>
+        <button id="btn-voice" class="sw" type="button" aria-label="الصوت" aria-pressed="false"><i></i></button>
+      </div>
+      <button id="btn-try" class="btn ghost big trybtn" type="button"><svg width="16" height="16" style="vertical-align:-3px;margin-left:6px"><use href="#i-speaker"/></svg> جرّب الصوت</button>
+      <div class="row">
+        <div class="row-t">اللغة</div>
+        <div class="langs">
+          <button class="lang on" type="button">العربية</button>
+          <button class="lang" type="button" disabled>English<span>قريبًا</span></button>
+        </div>
+      </div>
+      <button id="btn-leader" class="row link" type="button"><div class="row-t">ترتيب البلدان</div><span class="chev">←</span></button>
+      <button id="sheet-close" class="btn ghost big" type="button">قفل</button>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
 </div>
