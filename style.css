@@ -347,3 +347,5 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .setdone{font-size:11.5px;font-weight:800;color:var(--ok);text-align:center;margin-top:6px}
 .spinmsg.res{color:var(--gold);margin-top:-6px}
 .bx2{font-style:normal;font-size:10px;font-weight:900;color:#0A2A25;background:var(--gold);border-radius:5px;padding:1px 4px;margin-right:4px;vertical-align:2px}
+.htl{display:flex;gap:8px}
+.hometop{align-items:center}
