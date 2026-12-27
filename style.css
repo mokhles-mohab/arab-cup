@@ -157,11 +157,12 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 @keyframes blink{0%,100%{opacity:.25;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
 
 /* شريط الأعلام المتحرك */
-.ticker{overflow:hidden;margin:0 -16px 12px;padding:4px 0;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 26%,#000 74%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 26%,#000 74%,transparent 100%)}
+.ticker{overflow:hidden;margin:0 -16px 12px;padding:5px 0;opacity:.78;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 32%,#000 68%,transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 32%,#000 68%,transparent 100%)}
 .ticker-track{display:flex;gap:16px;width:max-content;animation:slide 46s linear infinite;will-change:transform}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-.tk{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:800;color:#8FA8A1;white-space:nowrap}
-.tk img{width:22px;height:16px;border-radius:2px;opacity:.85}
+.tk{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:800;color:#7E958F;white-space:nowrap}
+.tk::after{content:'';width:3px;height:3px;border-radius:50%;background:rgba(255,255,255,.18);margin-right:9px}
+.tk img{width:17px;height:12px;border-radius:1px;opacity:.8}
 .tk b{color:var(--gold)}
 
 /* بطاقة سؤال بتتقلب */
