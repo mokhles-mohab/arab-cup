@@ -206,28 +206,35 @@
   }
 
   /* ---------- الصوت (ملفات جاهزة في audio/) ---------- */
-  var AUD = { on: !!store('voice'), cur: null, files: {}, items: null, buf: {}, dead: {}, cue: { ok: 'audio/ok.mp3', no: 'audio/no.mp3' } };
+  var AUD = { on: !!store('voice'), cur: null, files: {}, items: null, ansFiles: {}, ansItems: null, buf: {}, dead: {}, cue: { ok: 'audio/ok.mp3', no: 'audio/no.mp3' } };
   var speechGuard = null;
 
-  function loadManifest() {
+  function loadOne(url, slot, filesSlot) {
     try {
-      fetch('audio/manifest.json', { cache: 'force-cache' })
+      fetch(url, { cache: 'force-cache' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
           if (!d) return;
-          AUD.items = d.items || d;
-          AUD.files = d.files || {};
+          AUD[slot] = d.items || d;
+          AUD[filesSlot] = d.files || {};
         })
         .catch(function () { });
     } catch (e) { }
   }
-  function srcOf(id) {
-    var it = AUD.items && AUD.items[id];
-    if (!it || !it.f) return null;
-    var f = AUD.files[it.f] || ('audio/' + it.f);
-    if (!/\.mp3$/i.test(f)) f += '.mp3';
-    return f;
+  function loadManifest() {
+    loadOne('audio/manifest.json', 'items', 'files');
+    loadOne('audio/answer-manifest.json', 'ansItems', 'ansFiles');
   }
+  function itemOf(id, which) {
+    var map = which === 'ans' ? AUD.ansItems : AUD.items;
+    var files = which === 'ans' ? AUD.ansFiles : AUD.files;
+    var it = map && map[id];
+    if (!it || !it.f) return null;
+    var f = files[it.f] || ('audio/' + it.f);
+    if (!/\.mp3$/i.test(f)) f += '.mp3';
+    return { src: f, s: it.s, e: it.e };
+  }
+  function srcOf(id) { var it = itemOf(id); return it ? it.src : null; }
   function audioFor(src) {
     if (!AUD.buf[src]) { try { var a = new Audio(); a.preload = 'auto'; a.src = src; AUD.buf[src] = a; } catch (e) { return null; } }
     return AUD.buf[src];
@@ -244,10 +251,10 @@
     AUD.cur = null;
   }
   /* لو الملف أو الـ manifest مش موجود، اللعبة بتكمل في صمت من غير أي رسالة */
-  function playClip(id, done) {
+  function playClip(id, done, which) {
     if (!AUD.on || !id || AUD.dead[id]) { if (done) done(); return; }
-    var it = AUD.items && AUD.items[id];
-    var src = srcOf(id) || AUD.cue[id] || null;
+    var it = itemOf(id, which);
+    var src = it ? it.src : (AUD.cue[id] || null);
     if (!src) { if (done) done(); return; }
     var a = audioFor(src);
     if (!a) { if (done) done(); return; }
@@ -354,6 +361,7 @@
     $('qmeta').textContent = (q.k || 'عام') + ' · سؤال ' + ar(R.i + 1);
     $('qtext').textContent = q.q;
     $('verdict').textContent = '';
+    var fx = $('fix'); if (fx) { fx.textContent = ''; fx.classList.remove('on'); }
     var opts = q.o.map(function (t, i) { return { t: t, i: i }; });
     shuffle(opts);
     R.correctPos = -1;
@@ -369,20 +377,16 @@
     });
     var speak = AUD.on;
     R.voice = speak;
-    var started = false;
-    function beginTimer() {
-      if (started) return;
-      started = true;
-      startTimer(speak ? QTIME_VOICE : QTIME);
+    R.locked = false;                      // الإجابة مفتوحة من أول لحظة
+    var clip = speak ? itemOf(q.id) : null;
+    var clipLen = clip && clip.e > clip.s ? Math.ceil(clip.e - clip.s) : 0;
+    // المؤقت بيبدأ مع السؤال نفسه؛ ووقت الصوت بيبقى جوه المهلة مش قبلها
+    startTimer(speak ? Math.max(QTIME_VOICE, clipLen + QTIME) : QTIME);
+    if (speak) {
+      $('timer-n').parentNode.classList.add('speaking');
+      playClip(q.id, null);
+      if (R.qs[R.i + 1]) preloadClip(R.qs[R.i + 1].id);
     }
-    if (!speak) { beginTimer(); return; }
-    // وضع الصوت: بنقرا السؤال والاختيارات، وبعدها نبدأ العد
-    $('tbar-fill').style.width = '100%';
-    $('timer-n').innerHTML = '<span class="wave"><i></i><i></i><i></i></span>';
-    $('timer-n').parentNode.classList.add('speaking');
-    speechGuard = setTimeout(beginTimer, 40000);
-    playClip(q.id, beginTimer);
-    if (R.qs[R.i + 1]) preloadClip(R.qs[R.i + 1].id);
   }
   function startTimer(win) {
     R.win = win || QTIME;
@@ -419,19 +423,39 @@
       $('verdict').textContent = '+' + ar(gain) + ' نقطة';
       haptic(15);
     } else {
+      var letter = ['أ', 'ب', 'ج', 'د'][R.correctPos];
+      var right = q.o[q.c];
       $('verdict').textContent = pos < 0 ? 'الوقت خلص' : 'غلط';
+      var fixEl = $('fix');
+      if (fixEl) { fixEl.textContent = 'الإجابة الصح: ' + letter + ') ' + right; fixEl.classList.add('on'); }
       haptic([12, 40, 12]);
     }
     if (!ok) R.lives = Math.max(0, R.lives - 1);
-    if (AUD.on) playClip(ok ? 'ok' : 'no', null);
     R.answers.push({ ok: ok, qid: q.id });
     renderLives();
-    setTimeout(function () {
+    var moved = false, minPassed = false, audioReady = false, cap = null;
+    function advance() {
+      if (moved) return;
+      moved = true;
+      clearTimeout(cap);
       R.i++;
       if (R.lives <= 0) finish('lives');
       else if (R.i >= R.qs.length) finish('bank');
       else renderQ();
-    }, ok ? 700 : 1100);
+    }
+    function tryAdvance() { if (minPassed && audioReady) advance(); }
+    setTimeout(function () { minPassed = true; tryAdvance(); }, ok ? 700 : 1100);
+    if (!AUD.on) { audioReady = true; tryAdvance(); return; }
+    cap = setTimeout(advance, 7000);
+    if (ok) {
+      playClip('ok', null);
+      setTimeout(function () { audioReady = true; tryAdvance(); }, 600);
+    }
+    else {
+      playClip('no', function () {
+        playClip(q.id, function () { audioReady = true; tryAdvance(); }, 'ans');
+      });
+    }
   }
 
   /* ---------- finish + submit ---------- */
