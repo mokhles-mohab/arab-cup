@@ -89,6 +89,7 @@
   function goHome() {
     show('v-home');
     paintVoice();
+    paintHomeWheel();
     setTimeout(function () { if (view === 'v-home') showIntro(false); }, 320);
   }
 
@@ -135,7 +136,7 @@
       : '<span class="av">' + esc(String(cupName(r)).slice(0, 1)) + '</span>';
     row.innerHTML = '<span class="n">' + ar(rank) + '</span>' + av +
       '<div class="c"><div class="cn">' + esc(cupName(r)) + '</div><div class="s">' + esc(cupSub(r)) + '</div></div>' +
-      '<span class="p">' + cupScore(r) + '</span>';
+      '<span class="p">' + cupScore(r) + (r.b ? ' <i class="bx2">×2</i>' : '') + '</span>';
     return row;
   }
   function renderCup() {
@@ -313,6 +314,185 @@
 
   loadManifest();
 
+  /* ---------- عجلة الحظ والكروت ---------- */
+  var SPIN_MAX = 5, SPIN_MS = 3600000;
+  var G = { spins: 5, last: 0, x2: 0, life: 0, skip: 0, cards: {}, done: {} };
+  var WHEEL = ['x2', 'card', 'life', 'skip', 'card', 'x2', 'card', 'life'];
+  var WLBL = { x2: '×2', card: 'كارت', life: '+١', skip: 'تخطي' };
+  var WCOL = { x2: '#F2B33D', card: '#2E7D6B', life: '#2FBF71', skip: '#7E6BC4' };
+  var WPOOL = { x2: 22, card: 36, life: 22, skip: 20 };
+  var SETS = [
+    { id: 'flags', n: 'أعلام', cards: [
+      { id: 'eg', n: 'مصر', flag: 'eg' }, { id: 'sa', n: 'السعودية', flag: 'sa' },
+      { id: 'ma', n: 'المغرب', flag: 'ma' }, { id: 'tn', n: 'تونس', flag: 'tn' }] },
+    { id: 'cups', n: 'كؤوس', cards: [
+      { id: 'gold', n: 'كأس ذهبي', ico: 'i-trophy' }, { id: 'medal', n: 'ميدالية', ico: 'i-medal' },
+      { id: 'star', n: 'نجمة', ico: 'i-star' }, { id: 'crown', n: 'تاج', ico: 'i-crown' }] }
+  ];
+
+  function loadG() {
+    var s = store('game');
+    if (s && typeof s === 'object') {
+      G.spins = typeof s.spins === 'number' ? s.spins : SPIN_MAX;
+      G.last = s.last || 0; G.x2 = s.x2 || 0; G.life = s.life || 0; G.skip = s.skip || 0;
+      G.cards = s.cards || {}; G.done = s.done || {};
+    }
+    regen();
+  }
+  function saveG() {
+    store('game', { spins: G.spins, last: G.last, x2: G.x2, life: G.life, skip: G.skip, cards: G.cards, done: G.done });
+  }
+  function regen() {
+    var now = Date.now();
+    if (!G.last) G.last = now;
+    if (G.spins >= SPIN_MAX) { G.spins = SPIN_MAX; G.last = now; saveG(); return; }
+    var add = Math.floor((now - G.last) / SPIN_MS);
+    if (add > 0) {
+      G.spins = Math.min(SPIN_MAX, G.spins + add);
+      G.last = G.spins >= SPIN_MAX ? now : G.last + add * SPIN_MS;
+      saveG();
+    }
+  }
+  function cardKey(s, c) { return s + ':' + c; }
+  function totalCards() { var n = 0; SETS.forEach(function (s) { n += s.cards.length; }); return n; }
+  function cardCount() { return Object.keys(G.cards).length; }
+  function nextSpinText() {
+    if (G.spins > 0) return '';
+    var left = SPIN_MS - (Date.now() - G.last);
+    var m = Math.max(1, Math.ceil(left / 60000));
+    return m >= 60 ? 'بعد ' + ar(Math.round(m / 60)) + ' ساعة' : 'بعد ' + ar(m) + ' دقيقة';
+  }
+
+  function buildWheel() {
+    var box = $('wheelspin'); if (!box || box.dataset.done) return;
+    var n = WHEEL.length, R = 98, cx = 100, cy = 100, svg = '';
+    for (var i = 0; i < n; i++) {
+      var per = 360 / n, a0 = (i * per - 90) * Math.PI / 180, a1 = ((i + 1) * per - 90) * Math.PI / 180;
+      var x0 = cx + R * Math.cos(a0), y0 = cy + R * Math.sin(a0);
+      var x1 = cx + R * Math.cos(a1), y1 = cy + R * Math.sin(a1);
+      var mid = i * per + per / 2 - 90, mr = mid * Math.PI / 180;
+      var mx = cx + 60 * Math.cos(mr), my = cy + 60 * Math.sin(mr);
+      svg += '<path d="M' + cx + ' ' + cy + ' L' + x0.toFixed(1) + ' ' + y0.toFixed(1) +
+        ' A' + R + ' ' + R + ' 0 0 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' Z" fill="' + WCOL[WHEEL[i]] +
+        '" opacity="' + (i % 2 ? '.78' : '1') + '"/>';
+      svg += '<text x="' + mx.toFixed(1) + '" y="' + my.toFixed(1) + '" fill="#08241F" font-size="12.5" font-weight="900"' +
+        ' text-anchor="middle" dominant-baseline="middle" transform="rotate(' + (mid + 90).toFixed(1) + ' ' + mx.toFixed(1) + ' ' + my.toFixed(1) + ')">' + WLBL[WHEEL[i]] + '</text>';
+    }
+    box.innerHTML = '<svg viewBox="0 0 200 200" width="100%" height="100%">' + svg + '</svg>';
+    box.dataset.done = '1';
+  }
+
+  var spinAngle = 0, spinning = false;
+  function pickKind() {
+    var tot = 0, k; for (k in WPOOL) tot += WPOOL[k];
+    var r = Math.random() * tot;
+    for (k in WPOOL) { r -= WPOOL[k]; if (r <= 0) return k; }
+    return 'card';
+  }
+  function spinWheel() {
+    if (spinning) return;
+    regen();
+    if (G.spins <= 0) { toast('خلصت اللفّات · ' + nextSpinText()); return; }
+    spinning = true;
+    G.spins--; saveG();
+    var kind = pickKind();
+    var idx = -1;
+    for (var i = 0; i < WHEEL.length; i++) { if (WHEEL[i] === kind) { idx = i; if (Math.random() < .5) break; } }
+    var per = 360 / WHEEL.length;
+    var base = Math.ceil(spinAngle / 360) * 360;
+    spinAngle = base + 360 * 3 + (360 - (idx * per + per / 2));
+    var el2 = $('wheelspin');
+    el2.style.transition = 'transform 3.2s cubic-bezier(.16,.86,.2,1)';
+    el2.style.transform = 'rotate(' + spinAngle.toFixed(1) + 'deg)';
+    paintWheelUI();
+    setTimeout(function () { spinning = false; giveReward(kind); }, 3300);
+  }
+  function giveCard() {
+    var pool = [];
+    SETS.forEach(function (s) {
+      s.cards.forEach(function (c) { if (!G.cards[cardKey(s.id, c.id)]) pool.push({ s: s, c: c }); });
+    });
+    if (!pool.length) return null;
+    var pick = pool[rnd(pool.length)];
+    G.cards[cardKey(pick.s.id, pick.c.id)] = 1;
+    var full = pick.s.cards.every(function (c) { return G.cards[cardKey(pick.s.id, c.id)]; });
+    if (full && !G.done[pick.s.id]) {
+      G.done[pick.s.id] = 1;
+      G.spins = Math.min(SPIN_MAX, G.spins + 5);
+      return pick.c.n + ' · كملت مجموعة ' + pick.s.n + ' · +' + ar(5) + ' لفّات';
+    }
+    return pick.c.n;
+  }
+  function giveReward(kind) {
+    var m = '';
+    if (kind === 'x2') {
+      if (G.x2) { G.spins = Math.min(SPIN_MAX, G.spins + 1); m = 'عندك ×2 أصلاً · خدت لفّة'; }
+      else { G.x2 = 1; m = 'الجولة الجاية نقطها ×2'; }
+    } else if (kind === 'life') {
+      if (G.life >= 2) { G.spins = Math.min(SPIN_MAX, G.spins + 1); m = 'عندك محاولات زيادة · خدت لفّة'; }
+      else { G.life++; m = 'محاولة زيادة في الجولة الجاية'; }
+    } else if (kind === 'skip') {
+      if (G.skip >= 1) { G.spins = Math.min(SPIN_MAX, G.spins + 1); m = 'عندك تخطي · خدت لفّة'; }
+      else { G.skip = 1; m = 'تخطي سؤال في الجولة الجاية'; }
+    } else {
+      var got = giveCard();
+      if (got) m = 'كارت: ' + got;
+      else { G.spins = Math.min(SPIN_MAX, G.spins + 2); m = 'الكروت كاملة · خدت لفّتين'; }
+    }
+    saveG(); paintWheelUI(); paintHomeWheel();
+    var sr = $('spin-res'); if (sr) sr.textContent = m;
+  }
+  function paintWheelUI() {
+    var n = $('spin-n'); if (n) n.textContent = ar(G.spins);
+    var b = $('btn-spin'); if (b) { b.disabled = G.spins <= 0 || spinning; b.textContent = G.spins > 0 ? 'لف العجلة' : 'مفيش لفّات'; }
+    var cn = $('cards-n'); if (cn) cn.textContent = ar(cardCount()) + '/' + ar(totalCards());
+    var sr = $('spin-res');
+    if (sr && !spinning && G.spins <= 0) sr.textContent = 'لفّة جديدة ' + nextSpinText();
+  }
+  function paintHomeWheel() {
+    var badge = $('wheel-badge'); if (!badge) return;
+    regen();
+    if (G.spins > 0) { badge.hidden = false; badge.textContent = ar(G.spins); }
+    else badge.hidden = true;
+  }
+  function paintResultWheel() {
+    var b = $('res-wheel'); if (!b) return;
+    regen();
+    if (G.spins > 0) { b.hidden = false; b.innerHTML = 'عندك ' + ar(G.spins) + ' لفّة · <b>لف العجلة</b>'; }
+    else b.hidden = true;
+  }
+  function openWheel() {
+    var w = $('wheel'); if (!w) return;
+    buildWheel(); paintWheelUI();
+    w.classList.add('on'); w.setAttribute('aria-hidden', 'false');
+  }
+  function closeWheel() { var w = $('wheel'); if (!w) return; w.classList.remove('on'); w.setAttribute('aria-hidden', 'true'); }
+  function openCards() {
+    var c = $('cards'); if (!c) return;
+    var box = $('cards-body'); box.innerHTML = '';
+    SETS.forEach(function (s) {
+      var have = s.cards.filter(function (x) { return G.cards[cardKey(s.id, x.id)]; }).length;
+      var wrap = el('div', 'setbox');
+      var hd = el('div', 'seth');
+      hd.innerHTML = '<span>' + s.n + '</span><b>' + ar(have) + '/' + ar(s.cards.length) + '</b>';
+      wrap.appendChild(hd);
+      var grid = el('div', 'cardgrid');
+      s.cards.forEach(function (x) {
+        var got = !!G.cards[cardKey(s.id, x.id)];
+        var t = el('div', 'card' + (got ? ' got' : ''));
+        t.innerHTML = (x.flag ? '<img class="flagimg" src="flags/' + x.flag + '.svg" alt="">'
+          : '<svg width="22" height="22" style="color:var(--gold)"><use href="#' + x.ico + '"/></svg>') +
+          '<span>' + x.n + '</span>';
+        grid.appendChild(t);
+      });
+      wrap.appendChild(grid);
+      if (G.done[s.id]) wrap.appendChild(el('div', 'setdone', 'المجموعة كاملة'));
+      box.appendChild(wrap);
+    });
+    c.classList.add('on'); c.setAttribute('aria-hidden', 'false');
+  }
+  function closeCards() { var c = $('cards'); if (!c) return; c.classList.remove('on'); c.setAttribute('aria-hidden', 'true'); }
+
   /* ---------- question picking ---------- */
   function buildPool() {
     var answered = store('seen') || [];
@@ -346,15 +526,27 @@
   /* ---------- round ---------- */
   var R = null, tick = null;
   function startRound() {
-    R = { qs: buildPool(), i: 0, score: 0, ok: 0, lives: LIVES, t0: Date.now(), answers: [], locked: false };
+    R = { qs: buildPool(), i: 0, score: 0, ok: 0, lives: LIVES + (G.life || 0), t0: Date.now(), answers: [], locked: false };
+    if (G.life) { G.life = 0; saveG(); }
+    paintSkip();
     $('cardprev').style.display = 'none'; $('cardprev').innerHTML = '';
     show('v-play'); track('play');
     preloadClip(R.qs[0].id); if (R.qs[1]) preloadClip(R.qs[1].id);
     renderLives(); renderQ();
   }
+  function paintSkip() {
+    var b = $('btn-skip'); if (!b) return;
+    if (R && G.skip > 0) b.hidden = false; else b.hidden = true;
+  }
+  function skipQuestion() {
+    if (!R || R.locked || !G.skip) return;
+    G.skip = 0; saveG(); paintSkip();
+    answer(-2);
+  }
   function renderLives() {
     var d = $('dots'); d.innerHTML = '';
-    for (var i = 0; i < LIVES; i++) d.appendChild(el('span', 'life' + (i < R.lives ? '' : ' lost')));
+    var n = Math.max(LIVES, R ? R.lives : LIVES);
+    for (var i = 0; i < n; i++) d.appendChild(el('span', 'life' + (i < R.lives ? '' : ' lost')));
   }
   function renderQ() {
     var q = R.qs[R.i];
@@ -410,7 +602,7 @@
     R.locked = true;
     stopAudio();
     clearInterval(tick);
-    var q = R.qs[R.i], ok = pos === R.correctPos;
+    var q = R.qs[R.i], skipped = pos === -2, ok = !skipped && pos === R.correctPos;
     Array.prototype.forEach.call($('opts').children, function (b, i) {
       if (i === R.correctPos) b.classList.add('good');
       else if (i === pos) b.classList.add('bad');
@@ -425,12 +617,12 @@
     } else {
       var letter = ['أ', 'ب', 'ج', 'د'][R.correctPos];
       var right = q.o[q.c];
-      $('verdict').textContent = pos < 0 ? 'الوقت خلص' : 'غلط';
+      $('verdict').textContent = skipped ? 'اتخطى' : (pos < 0 ? 'الوقت خلص' : 'غلط');
       var fixEl = $('fix');
       if (fixEl) { fixEl.textContent = 'الإجابة الصح: ' + letter + ') ' + right; fixEl.classList.add('on'); }
       haptic([12, 40, 12]);
     }
-    if (!ok) R.lives = Math.max(0, R.lives - 1);
+    if (!ok && !skipped) R.lives = Math.max(0, R.lives - 1);
     R.answers.push({ ok: ok, qid: q.id });
     renderLives();
     var moved = false, minPassed = false, audioReady = false, cap = null;
@@ -447,6 +639,7 @@
     setTimeout(function () { minPassed = true; tryAdvance(); }, ok ? 700 : 1100);
     if (!AUD.on) { audioReady = true; tryAdvance(); return; }
     cap = setTimeout(advance, 7000);
+    if (skipped) { audioReady = true; return; }
     if (ok) {
       playClip('ok', null);
       setTimeout(function () { audioReady = true; tryAdvance(); }, 600);
@@ -473,7 +666,9 @@
     stopAudio();
     R.end = reason || 'lives';
     var dur = Math.round((Date.now() - R.t0) / 1000);
-    var sc = R.score, okc = R.ok, tk = todayKey();
+    var boost = G.x2 ? 2 : 1;
+    if (G.x2) { G.x2 = 0; saveG(); }
+    var sc = R.score * boost, okc = R.ok, tk = todayKey();
     if (S.lastDay !== tk) { S.streak = S.lastDay ? S.streak + 1 : 1; S.lastDay = tk; }
     S.played++; if (sc > S.best) S.best = sc; save();
     track('done');
@@ -486,7 +681,7 @@
     $('res-line').textContent = ''; $('res-stats').innerHTML = '';
     $('btn-share').disabled = true;
 
-    api('/cup/run', { n: S.me.n, cc: S.me.cc, sc: sc, ok: okc, ms: dur * 1000, qs: R.qs.slice(0, R.answers.length).map(function (q) { return q.id; }) })
+    api('/cup/run', { n: S.me.n, cc: S.me.cc, sc: sc, ok: okc, ms: dur * 1000, b: boost === 2 ? 1 : 0, qs: R.qs.slice(0, R.answers.length).map(function (q) { return q.id; }) })
       .catch(function () { return null; })
       .then(function (d) { renderResult(sc, okc, dur, (d && d.opp) ? d.opp : botOpponent()); });
   }
@@ -509,7 +704,7 @@
     return l[rnd(l.length)];
   }
   function renderResult(sc, okc, dur, opp) {
-    LAST = { sc: sc, ok: okc, dur: dur, opp: opp, n: (R && R.answers) ? R.answers.length : 0 };
+    LAST = { sc: sc, ok: okc, dur: dur, opp: opp, n: (R && R.answers) ? R.answers.length : 0, boost: (R && R.boost) || 1 };
     var win = sc > opp.sc, tie = sc === opp.sc, diff = Math.abs(sc - opp.sc);
     var b = $('res-badge');
     b.className = 'res-badge ' + (tie ? 'tie' : win ? 'win' : 'lose');
@@ -519,10 +714,11 @@
     $('vs-them').innerHTML = flagImg(opp.cc) + '<div class="nm">' + esc(opp.n) + '</div><div class="sc">' + ar(opp.sc) + '</div>';
     $('res-line').textContent = taunt(win, opp, diff);
     var st = $('res-stats'); st.innerHTML = '';
-    [[ar(okc) + ' صح', 'من ' + ar(LAST.n) + ' سؤال'], [ar(dur) + ' ثانية', 'وقت الجولة'], ['+' + ar(sc), 'لـ' + nameOf(S.me.cc)]].forEach(function (x) {
+    [[ar(okc) + ' صح', 'من ' + ar(LAST.n) + ' سؤال'], [ar(dur) + ' ثانية', 'وقت الجولة'], ['+' + ar(sc) + (boost > 1 ? ' ×2' : ''), 'لـ' + nameOf(S.me.cc)]].forEach(function (x) {
       var d = el('div', 'st'); d.appendChild(el('div', 'n', x[0])); d.appendChild(el('div', 'l', x[1])); st.appendChild(d);
     });
     $('btn-share').disabled = false;
+    paintResultWheel();
     makeCard().then(function (cv) {
       if (!cv) return;
       LAST.canvas = cv;
@@ -685,6 +881,16 @@
     $('btn-voice2').onclick = toggleVoice;
     $('btn-again').onclick = startRound;
     $('btn-share').onclick = shareCard;
+    loadG();
+    $('btn-wheel').onclick = openWheel;
+    $('wheel-bd').onclick = closeWheel;
+    $('wheel-close').onclick = closeWheel;
+    $('btn-spin').onclick = spinWheel;
+    $('btn-cards').onclick = openCards;
+    $('cards-bd').onclick = closeCards;
+    $('cards-close').onclick = closeCards;
+    $('res-wheel').onclick = openWheel;
+    $('btn-skip').onclick = skipQuestion;
     $('btn-set').onclick = openSheet;
     $('sheet-bd').onclick = closeSheet;
     $('sheet-close').onclick = closeSheet;

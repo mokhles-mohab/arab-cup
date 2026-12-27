@@ -317,3 +317,33 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .fix.on{opacity:1}
 .verdict{padding-top:14px}
 .fix{padding-bottom:4px}
+
+/* ---------- wheel + cards ---------- */
+.hometop{justify-content:space-between}
+.wheelbtn{position:relative}
+.wbadge{position:absolute;top:-2px;left:-2px;min-width:17px;height:17px;border-radius:999px;background:var(--gold);color:#3A2402;font-size:10.5px;font-weight:900;display:grid;place-items:center;font-style:normal;padding:0 4px;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.wheelbox{display:flex;justify-content:center;margin:2px 0 10px}
+.wheelwrap{position:relative;width:min(74vw,300px);aspect-ratio:1;filter:drop-shadow(0 12px 30px rgba(0,0,0,.45))}
+.wheelspin{width:100%;height:100%;transform:rotate(0deg);will-change:transform}
+.wheelspin svg{display:block}
+.wheelwrap::before{content:"";position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:9px solid transparent;border-right:9px solid transparent;border-top:14px solid var(--cream);z-index:2;filter:drop-shadow(0 2px 4px rgba(0,0,0,.5))}
+.hub{position:absolute;inset:0;margin:auto;width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#FFD98A,#E39B21);border:3px solid #0A2A25;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.spinmsg{text-align:center;font-size:13.5px;font-weight:800;color:#DDE9E5;min-height:20px;margin-bottom:10px;line-height:1.6}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px;margin-top:10px;font-size:11px;font-weight:800;color:var(--muted)}
+.spinfoot{display:flex;justify-content:center;gap:18px;margin-top:12px}
+.linkbtn{background:none;border:0;font-family:inherit;font-size:13px;font-weight:800;color:var(--gold);cursor:pointer;padding:6px}
+.linkbtn b{color:var(--cream)}
+.skipchip{color:var(--gold)}
+.wheel-line{width:100%;font-family:inherit;font-size:13.5px;font-weight:800;color:var(--gold);background:rgba(242,179,61,.10);border:1px dashed rgba(242,179,61,.45);border-radius:14px;padding:12px;cursor:pointer}
+.wheel-line b{text-decoration:underline}
+.setbox{margin-bottom:14px}
+.seth{display:flex;justify-content:space-between;font-size:13px;font-weight:800;color:var(--cream);margin-bottom:8px}
+.seth b{color:var(--gold)}
+.cardgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.card{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:6px;opacity:.4}
+.card.got{opacity:1;background:rgba(242,179,61,.12);border-color:rgba(242,179,61,.45)}
+.card span{font-size:10.5px;font-weight:800;text-align:center;line-height:1.3}
+.card .flagimg{width:28px;height:21px}
+.setdone{font-size:11.5px;font-weight:800;color:var(--ok);text-align:center;margin-top:6px}
+.spinmsg.res{color:var(--gold);margin-top:-6px}
+.bx2{font-style:normal;font-size:10px;font-weight:900;color:#0A2A25;background:var(--gold);border-radius:5px;padding:1px 4px;margin-right:4px;vertical-align:2px}
