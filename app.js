@@ -4,6 +4,8 @@
 
   var API = window.CUP_API === undefined ? 'https://arab-cup.mokhles-numboard.workers.dev' : window.CUP_API;
   var QPER = 5, QTIME = 8, QTIME_VOICE = 12, PTS_OK = 100, PTS_MAX_SPEED = 60;
+  /* بانر الجايزة في شاشة الترتيب — سيبه فاضي وهو مش بيظهر خالص */
+  var PRIZE = '';
 
   var COUNTRIES = [
     { c: 'eg', n: 'مصر' }, { c: 'sa', n: 'السعودية' }, { c: 'ma', n: 'المغرب' },
@@ -49,7 +51,7 @@
 
   var view = 'v-onboard';
   function show(id) {
-    ['v-onboard', 'v-home', 'v-play', 'v-result', 'v-leader'].forEach(function (v) { $(v).classList.toggle('on', v === id); });
+    ['v-onboard', 'v-home', 'v-play', 'v-result', 'v-cup'].forEach(function (v) { $(v).classList.toggle('on', v === id); });
     view = id; window.scrollTo(0, 0);
   }
 
@@ -90,37 +92,89 @@
     setTimeout(function () { if (view === 'v-home') showIntro(false); }, 320);
   }
 
-  /* ---------- leaderboard ---------- */
-  var lbW = 'day';
-  function goLeader(w) {
-    show('v-leader');
-    lbW = w || lbW;
-    Array.prototype.forEach.call($('lb-tabs').children, function (b) { b.classList.toggle('on', b.dataset.w === lbW); });
-    renderLeader();
-    api('/cup/board?w=' + lbW).then(function (d) {
-      if (!d || !d.rows) return;
-      S.lbCache[lbW] = d; store('lbCache', S.lbCache);
-      if (view === 'v-leader') renderLeader();
-    }).catch(function (e) { console.log('board fail', e && e.message); });
+  /* ---------- الترتيب ---------- */
+  var CUP = { by: 'players', w: 'week', data: {} };
+  function cupKey() { return CUP.by + ':' + CUP.w; }
+  function openCup(by) {
+    if (by) CUP.by = by;
+    show('v-cup');
+    paintCup();
+    loadCup();
   }
-  function renderLeader() {
-    var box = $('lb-list'); box.innerHTML = '';
-    var d = S.lbCache[lbW];
-    var lab = lbW === 'day' ? 'النهاردة' : lbW === 'week' ? 'آخر 7 أيام' : 'من أول يوم';
-    if (!d) { box.appendChild(el('div', 'lbr', 'بنحسب… استنى ثانية')); $('lb-note').textContent = ''; return; }
-    if (!d.rows.length) {
-      box.appendChild(el('div', 'empty', 'مفيش نتايج ' + lab + ' لحد دلوقتي.<br>العب جولة وبلدك هيظهر هنا.'));
-      $('lb-note').textContent = 'النقط مجموع نتايج كل اللاعبين من البلد · ' + lab;
+  function paintCup() {
+    Array.prototype.forEach.call($('cup-by').children, function (b) { b.classList.toggle('on', b.dataset.by === CUP.by); });
+    Array.prototype.forEach.call($('cup-w').children, function (b) { b.classList.toggle('on', b.dataset.w === CUP.w); });
+    var p = $('prize');
+    if (PRIZE) { p.hidden = false; p.innerHTML = '<svg width="15" height="15" style="vertical-align:-2px;margin-left:6px"><use href="#i-trophy"/></svg>' + esc(PRIZE); }
+    else p.hidden = true;
+  }
+  function loadCup() {
+    var k = cupKey();
+    if (CUP.data[k]) renderCup(); else $('cup-body').innerHTML = '<div class="cup-load">بنحسب…</div>';
+    var q = '/cup/top?w=' + CUP.w + '&by=' + CUP.by + (S.me ? '&n=' + encodeURIComponent(S.me.n) + '&cc=' + S.me.cc : '');
+    api(q).then(function (d) {
+      if (!d || !d.rows) return;
+      CUP.data[k] = d;
+      if (view === 'v-cup' && cupKey() === k) renderCup();
+    }).catch(function () {
+      if (view === 'v-cup' && cupKey() === k) $('cup-body').innerHTML = '<div class="cup-empty">مش عارفين نجيب الترتيب دلوقتي.<br>جرّب تاني بعد شوية.</div>';
+    });
+  }
+  function cupIsMe(r) {
+    if (!S.me) return false;
+    if (CUP.by === 'countries') return r.cc === S.me.cc;
+    return r.n === S.me.n && r.cc === S.me.cc;
+  }
+  function cupName(r) { return CUP.by === 'countries' ? nameOf(r.cc) : (r.n || 'لاعب'); }
+  function cupScore(r) { return ar(CUP.by === 'countries' ? r.pts : r.sc); }
+  function cupSub(r) { return CUP.by === 'countries' ? ar(r.players) + ' لاعب' : (r.cc ? nameOf(r.cc) : ''); }
+  function cupRow(r, rank, mine) {
+    var row = el('div', 'cup-row' + (mine ? ' mine' : ''));
+    var av = CUP.by === 'countries'
+      ? flagImg(r.cc)
+      : '<span class="av">' + esc(String(cupName(r)).slice(0, 1)) + '</span>';
+    row.innerHTML = '<span class="n">' + ar(rank) + '</span>' + av +
+      '<div class="c"><div class="cn">' + esc(cupName(r)) + '</div><div class="s">' + esc(cupSub(r)) + '</div></div>' +
+      '<span class="p">' + cupScore(r) + '</span>';
+    return row;
+  }
+  function renderCup() {
+    var d = CUP.data[cupKey()]; if (!d) return;
+    var box = $('cup-body'); box.innerHTML = '';
+    var label = CUP.w === 'day' ? 'النهاردة' : CUP.w === 'week' ? 'الأسبوع ده' : 'من الأول';
+    var rows = d.rows || [];
+    if (!rows.length) {
+      box.appendChild(el('div', 'cup-empty', 'مفيش نتايج ' + label + ' لحد دلوقتي. العب جولة وابقى أول واحد.'));
       return;
     }
-    d.rows.forEach(function (r, i) {
-      var row = el('div', 'lbr' + (S.me && r.cc === S.me.cc ? ' mine' : ''));
-      row.innerHTML = '<span class="n">' + ar(i + 1) + '</span>' + flagImg(r.cc) +
-        '<div class="c"><div class="cn">' + nameOf(r.cc) + '</div><div class="s">' + ar(r.players) + ' لاعب · متوسط ' + ar(Math.round(r.avg)) + '</div></div>' +
-        '<span class="p">' + ar(r.pts) + '</span>';
-      box.appendChild(row);
+    var pod = el('div', 'podium');
+    [1, 0, 2].forEach(function (idx) {
+      var r = rows[idx]; if (!r) return;
+      var rank = idx + 1;
+      var p = el('div', 'pod p' + rank);
+      var who = el('div', 'pwho');
+      who.innerHTML = CUP.by === 'countries' ? flagImg(r.cc)
+        : '<span class="av">' + esc(String(cupName(r)).slice(0, 1)) + '</span>';
+      p.appendChild(el('div', 'medal', ar(rank)));
+      p.appendChild(who);
+      p.appendChild(el('div', 'pname', cupName(r)));
+      p.appendChild(el('div', 'pscore', cupScore(r)));
+      p.appendChild(el('div', 'pbar'));
+      pod.appendChild(p);
     });
-    $('lb-note').textContent = 'النقط مجموع نتايج كل اللاعبين من البلد · ' + lab + ' · ' + ar(d.total.runs) + ' جولة';
+    box.appendChild(pod);
+    var list = el('div', 'cup-list');
+    rows.slice(3, 20).forEach(function (r, i) { list.appendChild(cupRow(r, i + 4, cupIsMe(r))); });
+    box.appendChild(list);
+    var mineInList = rows.slice(0, 20).some(cupIsMe);
+    if (!mineInList) {
+      var pin = el('div', 'cup-pin');
+      if (d.me && CUP.by === 'players') { pin.appendChild(cupRow(d.me, d.me.rank || '—', true)); }
+      else if (S.me) {
+        pin.appendChild(el('div', 'cup-empty', (CUP.by === 'countries' ? 'بلدك' : 'انت') + ' لسه مفيش ليك نتايج ' + label + '.'));
+      }
+      box.appendChild(pin);
+    }
   }
 
   /* ---------- analytics (مجهول، من غير كوكيز) ---------- */
@@ -136,136 +190,6 @@
   }
 
 
-  /* ---------- الصوت (speechSynthesis) ---------- */
-  var SP = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
-  var VOICE_LANG = 'ar-EG';
-  var V = { on: !!store('voice'), voice: null, ok: false, checked: false };
-  var speechGuard = null;
-
-  function allVoices() { try { return SP ? (SP.getVoices() || []) : []; } catch (e) { return []; } }
-
-  function pickVoice() {
-    var vs = allVoices();
-    if (!vs.length) return null;
-    var ar = vs.filter(function (v) { return v && /^ar/i.test(v.lang || ''); });
-    if (!ar.length) return null;
-    var eg = ar.filter(function (v) { return /^ar[-_]?eg/i.test(String(v.lang || '').replace('_', '-')); });
-    var pool = eg.length ? eg : ar;
-    var local = pool.filter(function (v) { return v.localService; });
-    return local[0] || pool[0];
-  }
-
-  function voiceCheck() {
-    V.voice = pickVoice();
-    V.ok = !!V.voice;
-    V.checked = true;
-    paintVoice();
-  }
-
-  /* الأصوات على أندرويد بتوصل بعد voiceschanged — بنستناها بمهلة */
-  function whenVoices(cb, maxMs) {
-    if (allVoices().length) { cb(); return; }
-    var done = false, t = null;
-    function fire() { if (done) return; done = true; clearTimeout(t); try { SP.removeEventListener('voiceschanged', fire); } catch (e) { } cb(); }
-    try { if (SP) SP.addEventListener('voiceschanged', fire); } catch (e) { }
-    t = setTimeout(fire, maxMs || 1500);
-  }
-
-  if (SP) {
-    voiceCheck();
-    try { SP.addEventListener('voiceschanged', voiceCheck); } catch (e) { }
-    setTimeout(voiceCheck, 600);
-    setTimeout(voiceCheck, 1800);
-  }
-
-  function stopSpeech() {
-    clearTimeout(speechGuard); speechGuard = null;
-    try { if (SP) SP.cancel(); } catch (e) { }
-  }
-
-  /* بندي الصوت جوه اللمسة نفسها */
-  function unlockSpeech() {
-    if (!SP) return;
-    try {
-      var u = new SpeechSynthesisUtterance(' ');
-      u.volume = 0; u.lang = VOICE_LANG; u.rate = 1;
-      if (V.voice) u.voice = V.voice;
-      try { SP.resume(); } catch (e) { }
-      SP.speak(u);
-    } catch (e) { }
-  }
-
-  /* كل سطر لوحده: أندرويد بيقص الجملة الطويلة، وبنحط مؤقت لكل سطر لو onend مجاش */
-  function speakSeq(lines, done) {
-    if (!SP || !lines || !lines.length) { if (done) done(); return; }
-    if (!V.ok) { V.voice = pickVoice(); V.ok = !!V.voice; if (V.ok) paintVoice(); }
-    if (!V.ok) { if (done) done(); return; }
-    stopSpeech();
-    var i = 0, finished = false, wd = null;
-    function end() { if (finished) return; finished = true; clearTimeout(wd); if (done) done(); }
-    function next() {
-      if (finished) return;
-      if (i >= lines.length) { end(); return; }
-      var text = lines[i++], u;
-      try { u = new SpeechSynthesisUtterance(text); } catch (e) { end(); return; }
-      u.lang = VOICE_LANG;
-      if (V.voice && /^ar/i.test(V.voice.lang || '')) u.voice = V.voice;
-      u.rate = 1; u.pitch = 1; u.volume = 1;
-      var moved = false;
-      function go() { if (moved) return; moved = true; clearTimeout(wd); next(); }
-      u.onend = go; u.onerror = go;
-      wd = setTimeout(go, 1200 + text.length * 130);
-      try { try { SP.resume(); } catch (e) { } SP.speak(u); } catch (e) { go(); }
-    }
-    next();
-  }
-
-  function paintVoice() {
-    var sw = $('btn-voice'), st = $('voice-status'), b2 = $('btn-voice2');
-    if (sw) {
-      sw.classList.toggle('on', !!(V.ok && V.on));
-      sw.classList.toggle('na', !V.ok);
-      sw.setAttribute('aria-pressed', (V.ok && V.on) ? 'true' : 'false');
-    }
-    if (st) {
-      var vn = V.voice ? String(V.voice.name || V.voice.lang || '').slice(0, 22) : '';
-      st.textContent = !V.checked ? 'بندور على صوت عربي…'
-        : !V.ok ? 'مفيش صوت عربي على الجهاز ده'
-          : (V.on ? 'شغال' : 'مقفول') + (vn ? ' · ' + vn : '');
-    }
-    if (b2) {
-      b2.classList.toggle('off', !(V.ok && V.on));
-      var u = b2.querySelector('use');
-      if (u) u.setAttribute('href', (V.ok && V.on) ? '#i-speaker' : '#i-mute');
-    }
-  }
-
-  function toggleVoice() {
-    if (!V.ok) {
-      whenVoices(function () {
-        voiceCheck();
-        if (!V.ok) toast('مفيش صوت عربي على الجهاز ده — اللعبة شغالة عادي');
-      }, 1200);
-      return;
-    }
-    V.on = !V.on;
-    store('voice', V.on ? 1 : 0);
-    paintVoice();
-    if (V.on) { unlockSpeech(); speakSeq(['الصوت شغال']); } else { stopSpeech(); toast('الصوت اتقفل'); }
-  }
-
-  /* جرّب الصوت — يتأكد في لمسة واحدة بدل ما يلعب جولة كاملة */
-  function tryVoice() {
-    if (!SP) { toast('المتصفح ده مش بيدعم الصوت'); return; }
-    unlockSpeech();
-    whenVoices(function () {
-      voiceCheck();
-      if (!V.ok) { toast('مفيش صوت عربي على الجهاز ده'); return; }
-      V.on = true; store('voice', 1); paintVoice();
-      speakSeq(['أهلاً بيك في مين أذكى؟ كأس العرب. الصوت شغال كده.'], null);
-    }, 1400);
-  }
-
   /* ---------- settings ---------- */
   function openSheet() {
     var sh = $('sheet'); if (!sh) return;
@@ -273,8 +197,109 @@
   }
   function closeSheet() {
     var sh = $('sheet'); if (!sh) return;
-    sh.classList.remove('on'); sh.setAttribute('aria-hidden', 'true'); stopSpeech();
+    sh.classList.remove('on'); sh.setAttribute('aria-hidden', 'true'); stopAudio();
   }
+
+  /* ---------- الصوت (ملفات جاهزة في audio/) ---------- */
+  var AUD = { on: !!store('voice'), cur: null, files: {}, items: null, buf: {}, dead: {}, cue: { ok: 'audio/ok.mp3', no: 'audio/no.mp3' } };
+  var speechGuard = null;
+
+  function loadManifest() {
+    try {
+      fetch('audio/manifest.json', { cache: 'force-cache' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          if (!d) return;
+          AUD.items = d.items || d;
+          AUD.files = d.files || {};
+        })
+        .catch(function () { });
+    } catch (e) { }
+  }
+  function srcOf(id) {
+    var it = AUD.items && AUD.items[id];
+    if (!it || !it.f) return null;
+    var f = AUD.files[it.f] || ('audio/' + it.f);
+    if (!/\.mp3$/i.test(f)) f += '.mp3';
+    return f;
+  }
+  function audioFor(src) {
+    if (!AUD.buf[src]) { try { var a = new Audio(); a.preload = 'auto'; a.src = src; AUD.buf[src] = a; } catch (e) { return null; } }
+    return AUD.buf[src];
+  }
+  function preloadClip(id) {
+    if (!AUD.on || !id || AUD.dead[id]) return;
+    var src = srcOf(id);
+    if (src) audioFor(src);
+  }
+  function stopAudio() {
+    clearTimeout(speechGuard); speechGuard = null;
+    if (!AUD.cur) return;
+    try { AUD.cur.pause(); } catch (e) { }
+    AUD.cur = null;
+  }
+  /* لو الملف أو الـ manifest مش موجود، اللعبة بتكمل في صمت من غير أي رسالة */
+  function playClip(id, done) {
+    if (!AUD.on || !id || AUD.dead[id]) { if (done) done(); return; }
+    var it = AUD.items && AUD.items[id];
+    var src = srcOf(id) || AUD.cue[id] || null;
+    if (!src) { if (done) done(); return; }
+    var a = audioFor(src);
+    if (!a) { if (done) done(); return; }
+    stopAudio();
+    AUD.cur = a;
+    var finished = false, wd = null;
+    function end() {
+      if (finished) return;
+      finished = true;
+      clearTimeout(wd);
+      a.ontimeupdate = null; a.onended = null; a.onerror = null;
+      try { a.pause(); } catch (e) { }
+      if (AUD.cur === a) AUD.cur = null;
+      if (done) done();
+    }
+    var s0 = it && typeof it.s === 'number' ? it.s : 0;
+    var e0 = it && typeof it.e === 'number' ? it.e : 0;
+    a.onerror = function () { AUD.dead[id] = 1; end(); };
+    a.onended = end;
+    if (e0 > s0) {
+      a.ontimeupdate = function () { if (a.currentTime >= e0) end(); };
+      wd = setTimeout(end, Math.max(6000, (e0 - s0 + 6) * 1000));
+    } else {
+      wd = setTimeout(end, 45000);
+    }
+    try {
+      if (s0 > 0) a.currentTime = s0;
+      var p = a.play();
+      if (p && p.catch) p.catch(function () { AUD.dead[id] = 1; end(); });
+    } catch (e) { AUD.dead[id] = 1; end(); }
+  }
+
+  function paintVoice() {
+    var sw = $('btn-voice'), b2 = $('btn-voice2');
+    if (sw) { sw.classList.toggle('on', AUD.on); sw.setAttribute('aria-pressed', AUD.on ? 'true' : 'false'); }
+    if (b2) {
+      b2.classList.toggle('off', !AUD.on);
+      var u = b2.querySelector('use');
+      if (u) u.setAttribute('href', AUD.on ? '#i-speaker' : '#i-mute');
+    }
+  }
+
+  function toggleVoice() {
+    AUD.on = !AUD.on;
+    store('voice', AUD.on ? 1 : 0);
+    if (!AUD.on) stopAudio();
+    paintVoice();
+    toast(AUD.on ? 'الصوت شغال' : 'الصوت اتقفل');
+    if (AUD.on && R && R.qs && R.qs[R.i]) playClip(R.qs[R.i].id, null);
+  }
+
+  function tryVoice() {
+    AUD.on = true; store('voice', 1); paintVoice();
+    playClip('ok', null);
+  }
+
+  loadManifest();
 
   /* ---------- question picking ---------- */
   function pickQuestions() {
@@ -303,6 +328,7 @@
     R = { qs: pickQuestions(), i: 0, score: 0, ok: 0, t0: Date.now(), answers: [], locked: false };
     $('cardprev').style.display = 'none'; $('cardprev').innerHTML = '';
     show('v-play'); track('play');
+    preloadClip(R.qs[0].id); if (R.qs[1]) preloadClip(R.qs[1].id);
     renderDots(); renderQ();
   }
   function renderDots() {
@@ -332,8 +358,7 @@
       b.onclick = function () { answer(pos); };
       box.appendChild(b);
     });
-    if (V.on && !V.ok) voiceCheck();
-    var speak = V.on && V.ok;
+    var speak = AUD.on;
     R.voice = speak;
     var started = false;
     function beginTimer() {
@@ -343,15 +368,12 @@
     }
     if (!speak) { beginTimer(); return; }
     // وضع الصوت: بنقرا السؤال والاختيارات، وبعدها نبدأ العد
-    var L = ['أ', 'ب', 'ج', 'د'];
-    var lines = ['السؤال: ' + q.q];
-    opts.forEach(function (o, pos) { lines.push(L[pos] + ': ' + o.t); });
-    lines.push('اختار إجابة');
     $('tbar-fill').style.width = '100%';
     $('timer-n').innerHTML = '<span class="wave"><i></i><i></i><i></i></span>';
     $('timer-n').parentNode.classList.add('speaking');
-    speechGuard = setTimeout(beginTimer, 1500 + lines.join(' ').length * 78);
-    speakSeq(lines, beginTimer);
+    speechGuard = setTimeout(beginTimer, 40000);
+    playClip(q.id, beginTimer);
+    if (R.qs[R.i + 1]) preloadClip(R.qs[R.i + 1].id);
   }
   function startTimer(win) {
     R.win = win || QTIME;
@@ -373,8 +395,7 @@
   function answer(pos) {
     if (R.locked) return;
     R.locked = true;
-    stopSpeech();
-    if (V.on) unlockSpeech();
+    stopAudio();
     clearInterval(tick);
     var q = R.qs[R.i], ok = pos === R.correctPos;
     Array.prototype.forEach.call($('opts').children, function (b, i) {
@@ -392,6 +413,7 @@
       $('verdict').textContent = pos < 0 ? 'الوقت خلص' : 'غلط';
       haptic([12, 40, 12]);
     }
+    if (AUD.on) playClip(ok ? 'ok' : 'no', null);
     R.answers.push({ ok: ok, qid: q.id });
     renderDots();
     setTimeout(function () {
@@ -411,7 +433,7 @@
     return { n: b.n, cc: b.cc, sc: sc, ok: Math.min(5, Math.max(1, Math.round(sc / 130))), bot: true };
   }
   function finish() {
-    stopSpeech();
+    stopAudio();
     var dur = Math.round((Date.now() - R.t0) / 1000);
     var sc = R.score, okc = R.ok, tk = todayKey();
     if (S.lastDay !== tk) { S.streak = S.lastDay ? S.streak + 1 : 1; S.lastDay = tk; }
@@ -628,16 +650,16 @@
     $('btn-set').onclick = openSheet;
     $('sheet-bd').onclick = closeSheet;
     $('sheet-close').onclick = closeSheet;
-    $('btn-try').onclick = tryVoice;
-    $('btn-leader').onclick = function () { closeSheet(); goLeader('all'); };
-    $('btn-leader2').onclick = function () { goLeader('all'); };
-    $('btn-back').onclick = goHome;
+    $('btn-leader').onclick = function () { closeSheet(); openCup('countries'); };
+    $('btn-leader2').onclick = function () { openCup('players'); };
+    $('btn-cup').onclick = function () { openCup('players'); };
+    $('cup-back').onclick = goHome;
     $('btn-quit').onclick = function () {
-      clearInterval(tick); stopSpeech();
+      clearInterval(tick); stopAudio();
       if (confirm('تسيب الجولة؟ النتيجة مش هتتحسب.')) goHome(); else if (R && !R.locked) startTimer(R.win);
     };
-    Array.prototype.forEach.call($('lb-tabs').children, function (b) { b.onclick = function () { goLeader(b.dataset.w); }; });
-    if (V.on) whenVoices(voiceCheck, 2000);
+    Array.prototype.forEach.call($('cup-by').children, function (b) { b.onclick = function () { CUP.by = b.dataset.by; paintCup(); loadCup(); }; });
+    Array.prototype.forEach.call($('cup-w').children, function (b) { b.onclick = function () { CUP.w = b.dataset.w; paintCup(); loadCup(); }; });
     if (S.me) {
       goHome(); track('view');
     } else { show('v-onboard'); track('view'); }

@@ -45,6 +45,9 @@
   <!-- ============ home ============ -->
   <section id="v-home" class="view home">
     <div class="hometop">
+      <button id="btn-cup" class="round" type="button" aria-label="الترتيب">
+        <svg width="19" height="19" style="color:var(--gold)"><use href="#i-trophy"/></svg>
+      </button>
       <button id="btn-set" class="round" type="button" aria-label="الإعدادات">
         <svg width="19" height="19"><use href="#i-gear"/></svg>
       </button>
@@ -100,33 +103,35 @@
     </div>
   </section>
 
-  <!-- ============ leaderboard ============ -->
-  <section id="v-leader" class="view leader">
+
+  <!-- ============ standings ============ -->
+  <section id="v-cup" class="view cupview">
     <header class="top">
-      <button id="btn-back" class="ghost tiny">→</button>
-      <div class="ttl">ترتيب البلدان</div>
+      <button id="cup-back" class="ghost tiny">→</button>
+      <div class="ttl">الترتيب</div>
       <span class="spacer"></span>
     </header>
-    <div class="tabs" id="lb-tabs">
-      <button data-w="day" class="tab on">النهاردة</button>
-      <button data-w="week" class="tab">الأسبوع</button>
-      <button data-w="all" class="tab">الكل</button>
+    <div id="prize" class="prize" hidden></div>
+    <div class="seg" id="cup-by">
+      <button data-by="players" class="segbtn on" type="button">لاعبين</button>
+      <button data-by="countries" class="segbtn" type="button">بلدان</button>
     </div>
-    <div id="lb-list" class="lb-list"></div>
-    <div class="lb-note" id="lb-note"></div>
+    <div class="tabs" id="cup-w">
+      <button data-w="day" class="tab" type="button">النهاردة</button>
+      <button data-w="week" class="tab on" type="button">الأسبوع</button>
+      <button data-w="all" class="tab" type="button">الكل</button>
+    </div>
+    <div id="cup-body" class="cup-body"></div>
   </section>
 
-
-  <!-- ============ settings ============ -->
   <div id="sheet" class="sheet-wrap" aria-hidden="true">
     <div class="sheet-bd" id="sheet-bd"></div>
     <div class="sheet" role="dialog" aria-label="الإعدادات">
       <div class="sheet-h">الإعدادات</div>
       <div class="row">
-        <div class="row-t">الصوت<div class="row-s" id="voice-status">بندور على صوت عربي…</div></div>
+        <div class="row-t">الصوت<div class="row-s">بيقرا السؤال والاختيارات</div></div>
         <button id="btn-voice" class="sw" type="button" aria-label="الصوت" aria-pressed="false"><i></i></button>
       </div>
-      <button id="btn-try" class="btn ghost big trybtn" type="button"><svg width="16" height="16" style="vertical-align:-3px;margin-left:6px"><use href="#i-speaker"/></svg> جرّب الصوت</button>
       <div class="row">
         <div class="row-t">اللغة</div>
         <div class="langs">
