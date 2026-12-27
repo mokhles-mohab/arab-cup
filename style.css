@@ -274,3 +274,5 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .row.link{cursor:pointer}
 .chev{color:var(--muted);font-weight:900}
 .trybtn{margin-bottom:10px;font-size:16px}
+.sheet-wrap.on ~ .toast{bottom:auto;top:calc(20px + env(safe-area-inset-top));transform:translate(-50%,-10px)}
+.sheet-wrap.on ~ .toast.on{transform:translate(-50%,0)}
