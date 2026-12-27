@@ -26,7 +26,7 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function store(k, v) { try { if (v === undefined) return JSON.parse(localStorage.getItem('cup_' + k) || 'null'); localStorage.setItem('cup_' + k, JSON.stringify(v)); } catch (e) { return null; } }
   var toastT;
-  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 2300); }
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { t.classList.remove('on'); }, 1700); }
   function haptic(p) { try { if (navigator.vibrate) navigator.vibrate(p || 12); } catch (e) { } }
   function flagImg(cc) { return '<img class="flagimg" src="flags/' + (CMAP[cc] ? cc : 'eg') + '.svg" alt="">'; }
   function nameOf(cc) { return (CMAP[cc] || { n: 'العالم' }).n; }
