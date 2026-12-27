@@ -311,3 +311,5 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .cup-pin{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}
 .cup-load,.cup-empty{padding:26px 6px;text-align:center;font-size:13px;color:var(--muted);line-height:1.7}
 .cup-note{margin-top:14px;text-align:center;font-size:12px;color:var(--muted);font-weight:700}
+.life{width:9px;height:9px;border-radius:50%;background:var(--ok);transition:background .18s,transform .18s}
+.life.lost{background:rgba(255,255,255,.16);transform:scale(.8)}

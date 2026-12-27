@@ -3,7 +3,7 @@
   'use strict';
 
   var API = window.CUP_API === undefined ? 'https://arab-cup.mokhles-numboard.workers.dev' : window.CUP_API;
-  var QPER = 5, QTIME = 8, QTIME_VOICE = 12, PTS_OK = 100, PTS_MAX_SPEED = 60;
+  var LIVES = 5, QTIME = 8, QTIME_VOICE = 12, PTS_OK = 100, PTS_MAX_SPEED = 60;
   /* بانر الجايزة في شاشة الترتيب — سيبه فاضي وهو مش بيظهر خالص */
   var PRIZE = '';
 
@@ -307,47 +307,51 @@
   loadManifest();
 
   /* ---------- question picking ---------- */
-  function pickQuestions() {
-    var seen = store('seen') || [];
-    var out = [], plan = [1, 1, 2, 2, 3];
-    plan.forEach(function (d) {
-      var b = QUESTIONS.filter(function (q) { return q.d === d && seen.indexOf(q.id) < 0; });
-      if (!b.length) b = QUESTIONS.filter(function (q) { return q.d === d; });
-      if (!b.length) b = QUESTIONS.slice();
-      out.push(b[rnd(b.length)]);
-    });
-    for (var i = 0; i < out.length; i++) for (var j = i + 1; j < out.length; j++) {
-      if (out[i].id === out[j].id) {
-        var b2 = QUESTIONS.filter(function (q) { return q.d === out[j].d && q.id !== out[i].id; });
-        if (b2.length) out[j] = b2[rnd(b2.length)];
-      }
+  function buildPool() {
+    var answered = store('seen') || [];
+    var byD = { 1: [], 2: [], 3: [] };
+    QUESTIONS.forEach(function (q) { (byD[q.d] || byD[1]).push(q); });
+    function order(list) {
+      return list.slice().sort(function (a, b) {
+        var ia = answered.indexOf(a.id), ib = answered.indexOf(b.id);
+        if (ia < 0 && ib < 0) return Math.random() - 0.5;
+        if (ia < 0) return -1;
+        if (ib < 0) return 1;
+        return ib - ia;
+      });
     }
-    seen = out.map(function (q) { return q.id; }).concat(seen).slice(0, 60);
-    store('seen', seen);
+    var pools = { 1: order(byD[1]), 2: order(byD[2]), 3: order(byD[3]) };
+    var idx = { 1: 0, 2: 0, 3: 0 }, used = {}, out = [];
+    for (var i = 0; i < QUESTIONS.length; i++) {
+      var want = Math.min(3, 1 + Math.floor(i / 2)), q = null;
+      for (var t = 0; t < 3 && !q; t++) {
+        var d = ((want - 1 + t) % 3) + 1;
+        while (idx[d] < pools[d].length && used[pools[d][idx[d]].id]) idx[d]++;
+        if (idx[d] < pools[d].length) q = pools[d][idx[d]++];
+      }
+      if (!q) break;
+      used[q.id] = 1;
+      out.push(q);
+    }
     return out;
   }
 
   /* ---------- round ---------- */
   var R = null, tick = null;
   function startRound() {
-    R = { qs: pickQuestions(), i: 0, score: 0, ok: 0, t0: Date.now(), answers: [], locked: false };
+    R = { qs: buildPool(), i: 0, score: 0, ok: 0, lives: LIVES, t0: Date.now(), answers: [], locked: false };
     $('cardprev').style.display = 'none'; $('cardprev').innerHTML = '';
     show('v-play'); track('play');
     preloadClip(R.qs[0].id); if (R.qs[1]) preloadClip(R.qs[1].id);
-    renderDots(); renderQ();
+    renderLives(); renderQ();
   }
-  function renderDots() {
+  function renderLives() {
     var d = $('dots'); d.innerHTML = '';
-    R.qs.forEach(function (_, i) {
-      var c = 'dot';
-      if (i < R.answers.length) c += R.answers[i].ok ? ' ok' : ' bad';
-      else if (i === R.i) c += ' on';
-      d.appendChild(el('span', c));
-    });
+    for (var i = 0; i < LIVES; i++) d.appendChild(el('span', 'life' + (i < R.lives ? '' : ' lost')));
   }
   function renderQ() {
     var q = R.qs[R.i];
-    $('qmeta').textContent = (q.k || 'عام') + ' · سؤال ' + ar(R.i + 1) + ' من ' + ar(QPER);
+    $('qmeta').textContent = (q.k || 'عام') + ' · سؤال ' + ar(R.i + 1);
     $('qtext').textContent = q.q;
     $('verdict').textContent = '';
     var opts = q.o.map(function (t, i) { return { t: t, i: i }; });
@@ -418,12 +422,15 @@
       $('verdict').textContent = pos < 0 ? 'الوقت خلص' : 'غلط';
       haptic([12, 40, 12]);
     }
+    if (!ok) R.lives = Math.max(0, R.lives - 1);
     if (AUD.on) playClip(ok ? 'ok' : 'no', null);
     R.answers.push({ ok: ok, qid: q.id });
-    renderDots();
+    renderLives();
     setTimeout(function () {
       R.i++;
-      if (R.i >= QPER) finish(); else renderQ();
+      if (R.lives <= 0) finish('lives');
+      else if (R.i >= R.qs.length) finish('bank');
+      else renderQ();
     }, ok ? 700 : 1100);
   }
 
@@ -434,11 +441,13 @@
     { n: 'زياد', cc: 'jo' }, { n: 'هبة', cc: 'eg' }, { n: 'ريان', cc: 'sa' }, { n: 'أمينة', cc: 'dz' }
   ];
   function botOpponent() {
-    var b = BOTS[rnd(BOTS.length)], sc = 210 + rnd(330);
-    return { n: b.n, cc: b.cc, sc: sc, ok: Math.min(5, Math.max(1, Math.round(sc / 130))), bot: true };
+    var b = BOTS[rnd(BOTS.length)];
+    var sc = Math.max(150, Math.round((R.score || 400) * (0.55 + Math.random() * 0.75)));
+    return { n: b.n, cc: b.cc, sc: sc, ok: Math.max(1, Math.round(sc / 140)), bot: true };
   }
-  function finish() {
+  function finish(reason) {
     stopAudio();
+    R.end = reason || 'lives';
     var dur = Math.round((Date.now() - R.t0) / 1000);
     var sc = R.score, okc = R.ok, tk = todayKey();
     if (S.lastDay !== tk) { S.streak = S.lastDay ? S.streak + 1 : 1; S.lastDay = tk; }
@@ -453,7 +462,7 @@
     $('res-line').textContent = ''; $('res-stats').innerHTML = '';
     $('btn-share').disabled = true;
 
-    api('/cup/run', { n: S.me.n, cc: S.me.cc, sc: sc, ok: okc, ms: dur * 1000, qs: R.qs.map(function (q) { return q.id; }) })
+    api('/cup/run', { n: S.me.n, cc: S.me.cc, sc: sc, ok: okc, ms: dur * 1000, qs: R.qs.slice(0, R.answers.length).map(function (q) { return q.id; }) })
       .catch(function () { return null; })
       .then(function (d) { renderResult(sc, okc, dur, (d && d.opp) ? d.opp : botOpponent()); });
   }
@@ -476,7 +485,7 @@
     return l[rnd(l.length)];
   }
   function renderResult(sc, okc, dur, opp) {
-    LAST = { sc: sc, ok: okc, dur: dur, opp: opp };
+    LAST = { sc: sc, ok: okc, dur: dur, opp: opp, n: (R && R.answers) ? R.answers.length : 0 };
     var win = sc > opp.sc, tie = sc === opp.sc, diff = Math.abs(sc - opp.sc);
     var b = $('res-badge');
     b.className = 'res-badge ' + (tie ? 'tie' : win ? 'win' : 'lose');
@@ -486,7 +495,7 @@
     $('vs-them').innerHTML = flagImg(opp.cc) + '<div class="nm">' + esc(opp.n) + '</div><div class="sc">' + ar(opp.sc) + '</div>';
     $('res-line').textContent = taunt(win, opp, diff);
     var st = $('res-stats'); st.innerHTML = '';
-    [[ar(okc) + '/' + ar(QPER), 'إجابات صح'], [ar(dur) + ' ثانية', 'وقت الجولة'], ['+' + ar(sc), 'لـ' + nameOf(S.me.cc)]].forEach(function (x) {
+    [[ar(okc) + ' صح', 'من ' + ar(LAST.n) + ' سؤال'], [ar(dur) + ' ثانية', 'وقت الجولة'], ['+' + ar(sc), 'لـ' + nameOf(S.me.cc)]].forEach(function (x) {
       var d = el('div', 'st'); d.appendChild(el('div', 'n', x[0])); d.appendChild(el('div', 'l', x[1])); st.appendChild(d);
     });
     $('btn-share').disabled = false;
@@ -553,7 +562,7 @@
       g.fillStyle = '#FBF4E8'; g.font = '900 168px ' + F;
       g.fillText(ar(LAST.sc), W / 2, 452);
       g.font = '700 32px ' + F; g.fillStyle = '#9DB5AE';
-      g.fillText('من 800 نقطة', W / 2, 502);
+      g.fillText(ar(LAST.n) + ' سؤال', W / 2, 502);
 
       // vs block
       g.fillStyle = 'rgba(255,255,255,.055)'; rr(g, 60, 552, W - 120, 300, 36); g.fill();
@@ -621,7 +630,7 @@
       '</div>' +
       '<div class="iph iph3">' +
       '<div class="idots"><span></span><span></span><span></span><span></span><span></span></div>' +
-      '<div class="cap">5 أسئلة · نتيجتك <b>لبلدك</b></div>' +
+      '<div class="cap">5 محاولات · نتيجتك <b>لبلدك</b></div>' +
       '</div>' +
       '</div><div class="skip">دوس في أي مكان تبدأ</div>';
   }
