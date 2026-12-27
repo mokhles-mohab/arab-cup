@@ -3,7 +3,7 @@
   'use strict';
 
   var API = window.CUP_API === undefined ? 'https://arab-cup.mokhles-numboard.workers.dev' : window.CUP_API;
-  var QPER = 5, QTIME = 8, PTS_OK = 100, PTS_MAX_SPEED = 60;
+  var QPER = 5, QTIME = 8, QTIME_VOICE = 12, PTS_OK = 100, PTS_MAX_SPEED = 60;
 
   var COUNTRIES = [
     { c: 'eg', n: 'مصر' }, { c: 'sa', n: 'السعودية' }, { c: 'ma', n: 'المغرب' },
@@ -90,23 +90,29 @@
     $('me-name').textContent = S.me.n;
     $('home-streak').innerHTML = '<svg width="13" height="13" style="color:#FF8A4C;vertical-align:-2px"><use href="#i-fire"/></svg> ' + ar(S.streak);
     $('home-best').textContent = S.best ? 'أحسن نتيجة ليك: ' + ar(S.best) + ' نقطة · ' + ar(S.played) + ' جولة' : '';
+    startClock(); buildTicker(); startQpeek(); paintVoice();
     renderHomeRank();
+    if (!S.lbCache.all || (Date.now() - (S.lbAt || 0)) > 45000) loadBoard();
+    setTimeout(function () { if (view === 'v-home') showIntro(false); }, 320);
   }
   function renderHomeRank() {
     var box = $('home-rank'); box.innerHTML = '';
+    var data = S.lbCache.all;
+    var tot = (data && data.total) ? (' · ' + ar(data.total.runs) + ' جولة · ' + ar(data.total.pts) + ' نقطة') : '';
     var h = el('h3'); h.innerHTML = '<span>ترتيب البلدان</span>';
     var more = el('b', '', 'الكل ←'); more.onclick = function () { goLeader('all'); };
     h.appendChild(more); box.appendChild(h);
-    var data = S.lbCache.all;
     if (!data || !data.rows || !data.rows.length) {
       box.appendChild(el('div', 'empty', 'لسه مفيش نتايج. العب إنت وابدأ ترتيب بلدك.'));
       return;
     }
-    data.rows.slice(0, 5).forEach(function (r, i) {
+    if (tot) box.appendChild(el('div', 'rk-tot', tot.replace(/^ · /, '')));
+    data.rows.slice(0, 4).forEach(function (r, i) {
       var d = el('div', 'rk' + (S.me && r.cc === S.me.cc ? ' mine' : ''));
       d.innerHTML = '<span class="n">' + ar(i + 1) + '</span>' + flagImg(r.cc) +
         '<span class="c">' + nameOf(r.cc) + '</span><span class="v">' + ar(r.pts) + '</span>';
       box.appendChild(d);
+      countUp(d.querySelector('.v'), r.pts, 650);
     });
   }
 
@@ -154,6 +160,76 @@
       var s = document.referrer ? (new URL(document.referrer)).hostname.replace(/^www\./, '').slice(0, 30) : 'direct';
       api('/cup/e', { k: kind, cc: (S.me && S.me.cc) || '', d: d, s: s }).catch(function () { });
     } catch (e) { }
+  }
+
+
+  /* ---------- الصوت (speechSynthesis) ---------- */
+  var SP = (typeof window !== 'undefined' && window.speechSynthesis) ? window.speechSynthesis : null;
+  var V = { on: !!store('voice'), voice: null, ok: false, checked: false };
+  var speechGuard = null;
+  function pickVoice() {
+    if (!SP) return null;
+    var vs = [];
+    try { vs = SP.getVoices() || []; } catch (e) { vs = []; }
+    var ar = vs.filter(function (v) { return v && /^ar/i.test(v.lang || ''); });
+    if (!ar.length) return null;
+    var eg = ar.filter(function (v) { return /^ar[-_]?eg/i.test(v.lang || ''); });
+    return eg[0] || ar[0];
+  }
+  function voiceCheck() {
+    V.voice = pickVoice();
+    V.ok = !!V.voice;
+    V.checked = true;
+    paintVoice();
+  }
+  if (SP) {
+    voiceCheck();
+    try { SP.addEventListener('voiceschanged', voiceCheck); } catch (e) { }
+    setTimeout(voiceCheck, 700);
+    setTimeout(voiceCheck, 2000);
+  }
+  function stopSpeech() {
+    clearTimeout(speechGuard); speechGuard = null;
+    try { if (SP) SP.cancel(); } catch (e) { }
+  }
+  function speakSeq(lines, done) {
+    if (!SP || !V.ok || !lines || !lines.length) { if (done) done(); return; }
+    try { SP.cancel(); } catch (e) { }
+    var i = 0, finished = false;
+    function end() { if (finished) return; finished = true; if (done) done(); }
+    function next() {
+      if (i >= lines.length) { end(); return; }
+      var u;
+      try { u = new SpeechSynthesisUtterance(lines[i++]); } catch (e) { end(); return; }
+      u.lang = V.voice.lang; u.voice = V.voice; u.rate = 1; u.pitch = 1; u.volume = 1;
+      u.onend = next;
+      u.onerror = next;
+      try { SP.speak(u); } catch (e) { end(); }
+    }
+    next();
+  }
+  function paintVoice() {
+    var c = $('btn-voice'), l = $('voice-lbl'), b2 = $('btn-voice2');
+    if (!c) return;
+    c.classList.toggle('na', !V.ok);
+    c.classList.toggle('on', V.ok && V.on);
+    l.textContent = !V.ok ? 'الصوت مش متاح' : (V.on ? 'الصوت شغال' : 'الصوت مقفول');
+    if (b2) {
+      b2.classList.toggle('off', !(V.ok && V.on));
+      var u = b2.querySelector('use');
+      if (u) u.setAttribute('href', (V.ok && V.on) ? '#i-speaker' : '#i-mute');
+    }
+  }
+  function toggleVoice() {
+    if (!V.ok) {
+      toast('جهازك مفيش فيه صوت عربي، اللعبة شغالة عادي من غير صوت');
+      return;
+    }
+    V.on = !V.on;
+    store('voice', V.on ? 1 : 0);
+    paintVoice();
+    if (V.on) { speakSeq(['الصوت شغال']); toast('الصوت شغال'); }
+    else { stopSpeech(); toast('الصوت اتقفل'); }
   }
 
   /* ---------- question picking ---------- */
@@ -212,15 +288,35 @@
       b.onclick = function () { answer(pos); };
       box.appendChild(b);
     });
-    startTimer();
+    var speak = V.on && V.ok;
+    R.voice = speak;
+    var started = false;
+    function beginTimer() {
+      if (started) return;
+      started = true;
+      startTimer(speak ? QTIME_VOICE : QTIME);
+    }
+    if (!speak) { beginTimer(); return; }
+    // وضع الصوت: بنقرا السؤال والاختيارات، وبعدها نبدأ العد
+    var L = ['أ', 'ب', 'ج', 'د'];
+    var lines = ['السؤال: ' + q.q];
+    opts.forEach(function (o, pos) { lines.push(L[pos] + ': ' + o.t); });
+    lines.push('اختار إجابة');
+    $('tbar-fill').style.width = '100%';
+    $('timer-n').innerHTML = '<span class="wave"><i></i><i></i><i></i></span>';
+    $('timer-n').parentNode.classList.add('speaking');
+    speechGuard = setTimeout(beginTimer, 1500 + lines.join(' ').length * 78);
+    speakSeq(lines, beginTimer);
   }
-  function startTimer() {
-    var end = Date.now() + QTIME * 1000;
+  function startTimer(win) {
+    R.win = win || QTIME;
+    var end = Date.now() + R.win * 1000;
     R.locked = false;
     clearInterval(tick);
+    $('timer-n').parentNode.classList.remove('speaking');
     function paint() {
       var left = Math.max(0, end - Date.now());
-      $('tbar-fill').style.width = ((left / (QTIME * 1000)) * 100).toFixed(1) + '%';
+      $('tbar-fill').style.width = ((left / (R.win * 1000)) * 100).toFixed(1) + '%';
       var s = Math.ceil(left / 1000);
       $('timer-n').textContent = ar(s);
       $('timer-n').parentNode.classList.toggle('low', s <= 3);
@@ -232,6 +328,7 @@
   function answer(pos) {
     if (R.locked) return;
     R.locked = true;
+    stopSpeech();
     clearInterval(tick);
     var q = R.qs[R.i], ok = pos === R.correctPos;
     Array.prototype.forEach.call($('opts').children, function (b, i) {
@@ -268,6 +365,7 @@
     return { n: b.n, cc: b.cc, sc: sc, ok: Math.min(5, Math.max(1, Math.round(sc / 130))), bot: true };
   }
   function finish() {
+    stopSpeech();
     var dur = Math.round((Date.now() - R.t0) / 1000);
     var sc = R.score, okc = R.ok, tk = todayKey();
     if (S.lastDay !== tk) { S.streak = S.lastDay ? S.streak + 1 : 1; S.lastDay = tk; }
@@ -433,32 +531,121 @@
     }, 'image/png');
   }
 
+
+  /* ---------- حيوية الرئيسية ---------- */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  var clockT = null;
+  function startClock() {
+    function paint() {
+      var c = $('clock'); if (!c) return;
+      var d = new Date();
+      c.querySelector('b').textContent = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+    }
+    paint(); clearInterval(clockT); clockT = setInterval(paint, 20000);
+  }
+  function buildTicker() {
+    var box = $('ticker'); if (!box || box.dataset.done) return;
+    var mine = S.me ? S.me.cc : 'eg';
+    var list = COUNTRIES.slice().sort(function (a, b) { return (a.c === mine ? -1 : 0) - (b.c === mine ? -1 : 0); });
+    var html = '';
+    list.forEach(function (x) {
+      html += '<span class="tk">' + flagImg(x.c) + (x.c === mine ? '<b>' + x.n + '</b>' : x.n) + '</span>';
+    });
+    box.innerHTML = html + html;
+    box.dataset.done = '1';
+  }
+  var qpT = null;
+  function startQpeek() {
+    if (qpT) return;
+    function pick() {
+      if (view !== 'v-home') return;
+      var t = $('qpeek-t'), k = $('qpeek-k');
+      if (!t || !k) return;
+      var q = QUESTIONS[rnd(QUESTIONS.length)];
+      t.classList.add('out');
+      setTimeout(function () { k.textContent = q.k; t.textContent = q.q; t.classList.remove('out'); }, 280);
+    }
+    setTimeout(pick, 1400);
+    qpT = setInterval(pick, 3800);
+  }
+  function countUp(node, to, ms) {
+    if (!node) return;
+    var t0 = Date.now();
+    function step() {
+      var p = Math.min(1, (Date.now() - t0) / (ms || 600));
+      node.textContent = ar(Math.round(to * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    step();
+  }
+  function introHTML() {
+    return '<div class="stage">' +
+      '<div class="iph iph1">' +
+      '<div class="qt">عاصمة المغرب؟</div>' +
+      '<div class="iop"><span class="kk">أ</span>الدار البيضاء</div>' +
+      '<div class="iop hit"><span class="kk">ب</span>الرباط</div>' +
+      '<div class="iop"><span class="kk">ج</span>مراكش</div>' +
+      '<svg class="tap" width="26" height="26" style="color:#FBF4E8"><use href="#i-tap"/></svg>' +
+      '</div>' +
+      '<div class="iph iph2">' +
+      '<div class="tring">8</div>' +
+      '<div class="tbar2"><i></i></div>' +
+      '<div class="cap">8 ثواني للسؤال</div>' +
+      '</div>' +
+      '<div class="iph iph3">' +
+      '<div class="idots"><span></span><span></span><span></span><span></span><span></span></div>' +
+      '<div class="cap">5 أسئلة · نتيجتك <b>لبلدك</b></div>' +
+      '</div>' +
+      '</div><div class="skip">دوس في أي مكان تبدأ</div>';
+  }
+  var introOpen = false;
+  function showIntro(force) {
+    if (introOpen) return;
+    if (!force && store('intro')) return;
+    introOpen = true;
+    var o = document.createElement('div');
+    o.className = 'intro'; o.innerHTML = introHTML();
+    document.body.appendChild(o);
+    var closed = false;
+    function close() {
+      if (closed) return;
+      closed = true; store('intro', 1);
+      o.classList.add('out');
+      setTimeout(function () { if (o.parentNode) o.parentNode.removeChild(o); introOpen = false; }, 320);
+    }
+    o.addEventListener('click', close);
+    setTimeout(close, 3500);
+  }
+
+  function loadBoard() {
+    S.lbAt = Date.now();
+    api('/cup/board?w=all').then(function (d) {
+      if (!d || !d.rows) return;
+      S.lbCache.all = d; store('lbCache', S.lbCache);
+      if (view === 'v-home') renderHomeRank();
+    }).catch(function () { });
+  }
+
   /* ---------- wiring ---------- */
   function init() {
     initOnboard();
     $('btn-play').onclick = startRound;
+    $('btn-replay').onclick = function () { showIntro(true); };
+    $('btn-voice').onclick = toggleVoice;
+    $('btn-voice2').onclick = toggleVoice;
     $('btn-again').onclick = startRound;
     $('btn-share').onclick = shareCard;
     $('btn-leader').onclick = function () { goLeader('all'); };
     $('btn-leader2').onclick = function () { goLeader('all'); };
     $('btn-back').onclick = goHome;
-    $('btn-invite').onclick = function () {
-      var url = location.href.split('#')[0];
-      var msg = 'مين أذكى؟ كأس العرب — 5 أسئلة في 30 ثانية، ونتيجتك بتحسب لبلدك. العب: ' + url;
-      if (navigator.share) { navigator.share({ title: 'مين أذكى؟ كأس العرب', text: msg, url: url }).catch(function () { }); }
-      else if (navigator.clipboard) { navigator.clipboard.writeText(msg).then(function () { toast('اللينك اتنسخ · ابعته لأصحابك'); }).catch(function () { }); }
-      else { toast(url); }
-    };
     $('btn-quit').onclick = function () {
-      clearInterval(tick);
-      if (confirm('تسيب الجولة؟ النتيجة مش هتتحسب.')) goHome(); else if (R && !R.locked) startTimer();
+      clearInterval(tick); stopSpeech();
+      if (confirm('تسيب الجولة؟ النتيجة مش هتتحسب.')) goHome(); else if (R && !R.locked) startTimer(R.win);
     };
     Array.prototype.forEach.call($('lb-tabs').children, function (b) { b.onclick = function () { goLeader(b.dataset.w); }; });
     if (S.me) {
       goHome(); track('view');
-      api('/cup/board?w=all').then(function (d) {
-        if (d && d.rows) { S.lbCache.all = d; store('lbCache', S.lbCache); if (view === 'v-home') renderHomeRank(); }
-      }).catch(function (e) { console.log('home board fail', e && e.message); });
+      loadBoard();
     } else { show('v-onboard'); track('view'); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
