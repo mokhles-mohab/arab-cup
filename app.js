@@ -231,7 +231,7 @@
     var files = which === 'ans' ? AUD.ansFiles : AUD.files;
     var it = map && map[id];
     if (!it || !it.f) return null;
-    var f = files[it.f] || ('audio/' + it.f);
+    var f = files[it.f] || ('audio/' + (which === 'ans' && !/^ans-/.test(it.f) ? 'ans-' : '') + it.f);
     if (!/\.mp3$/i.test(f)) f += '.mp3';
     return { src: f, s: it.s, e: it.e };
   }
