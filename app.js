@@ -227,9 +227,12 @@
       sw.classList.toggle('na', !V.ok);
       sw.setAttribute('aria-pressed', (V.ok && V.on) ? 'true' : 'false');
     }
-    if (st) st.textContent = !V.checked ? 'بندور على صوت عربي…'
-      : !V.ok ? 'مفيش صوت عربي على الجهاز ده'
-        : V.on ? 'شغال · بيقرا السؤال والاختيارات' : 'مقفول';
+    if (st) {
+      var vn = V.voice ? String(V.voice.name || V.voice.lang || '').slice(0, 22) : '';
+      st.textContent = !V.checked ? 'بندور على صوت عربي…'
+        : !V.ok ? 'مفيش صوت عربي على الجهاز ده'
+          : (V.on ? 'شغال' : 'مقفول') + (vn ? ' · ' + vn : '');
+    }
     if (b2) {
       b2.classList.toggle('off', !(V.ok && V.on));
       var u = b2.querySelector('use');
